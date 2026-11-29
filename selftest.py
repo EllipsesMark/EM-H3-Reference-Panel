@@ -750,6 +750,46 @@ def test_hot_swap_forwards_audio_vae_to_mix_writer():
     )
 
 
+def test_hot_swap_exposes_external_text_and_auto_draft_cache_policy():
+    import json
+    import math
+    from h3_subject_prompt.hot_swap_node import H3SubjectHotSwap
+
+    optional = H3SubjectHotSwap.INPUT_TYPES()["optional"]
+    for name in ("external_prompt_overwrite", "ext_idea", "ext_summary"):
+        text_type, text_options = optional[name]
+        assert text_type == "STRING"
+        assert text_options.get("forceInput") is True
+    assert "instructions" in optional
+
+    auto_state = json.dumps({"mode": "mix", "mix": {"auto_draft": True}})
+    manual_state = json.dumps({"mode": "mix", "mix": {"auto_draft": False}})
+    assert math.isnan(H3SubjectHotSwap.IS_CHANGED(state=auto_state))
+    assert H3SubjectHotSwap.IS_CHANGED(state=manual_state) is False
+
+
+def test_hot_swap_external_text_overrides_and_idea_selection():
+    from h3_subject_prompt.hot_swap_node import apply_external_text, scene_idea
+
+    state = {"idea": "saved idea", "summary": "saved summary", "detailed": "saved detail"}
+    assert scene_idea(state, "external idea") == "external idea"
+    assert scene_idea(state) == "saved idea"
+    apply_external_text(
+        state, "mix", ext_summary="external summary",
+        ext_detailed_description="external detail",
+    )
+    assert state["summary"] == "external summary"
+    assert state["detailed"] == "external detail"
+
+    i2v_state = {"summary": "saved summary", "detailed": "saved detail"}
+    apply_external_text(
+        i2v_state, "i2v", ext_summary="ignored summary",
+        ext_detailed_description="ignored detail",
+    )
+    assert i2v_state["summary"] == "saved summary"
+    assert i2v_state["detailed"] == "saved detail"
+
+
 def test_only_two_nodes_are_registered_for_users():
     import ast
     from pathlib import Path

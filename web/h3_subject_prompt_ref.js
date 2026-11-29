@@ -376,6 +376,7 @@ function defaultState() {
     soundscape: "",
     music: "",
     pass: "develop",
+    auto_draft: false,
     style_mode: "amateur",
     shot_size: "medium close-up",
     motion: { weight: false, contact: false, follow: false, settle: false },
@@ -992,6 +993,8 @@ function drawWave(canvas, peaks, from, to, playAt) {
 
 function setup(node, opts = null) {
   const host = opts && opts.container ? opts : null;
+  const externalTextApi = host?.externalTextApi;
+  let unsubscribeExternalText = null;
   const flag = host ? "_h3srHotMounted" : "_h3sMounted";
   if (node[flag] || (!host && typeof node.addDOMWidget !== "function")) return;
   const stateWidget = host?.stateApi || node.widgets?.find((w) => w.name === "state");
@@ -1011,6 +1014,7 @@ function setup(node, opts = null) {
   } catch (e) { /* a fresh node starts empty */ }
   if (!Array.isArray(state.subjects)) state.subjects = [];
   if (!Array.isArray(state.wardrobes)) state.wardrobes = [];
+  state.auto_draft = !!state.auto_draft;
   ensureUi(state);
   hideOpenCards();
   keepMotion();
@@ -1120,7 +1124,8 @@ function setup(node, opts = null) {
   bar.append(title, addBtn, savedBtn, hint);
 
   const refsBand = el("div", "h3sr-band");
-  refsBand.appendChild(el("div", "h3sr-band-label", "Refs"));
+  refsBand.dataset.stage = "references";
+  refsBand.appendChild(el("div", "h3sr-band-label", "01 · References"));
   const list = el("div", "h3sr-list");
   refsBand.appendChild(list);
   const mapLine = el("div", "h3sr-map", "");
@@ -1136,6 +1141,7 @@ function setup(node, opts = null) {
 
   function area(key, rows, placeholder) {
     const box = document.createElement("textarea");
+    box.dataset.key = key;
     box.rows = rows;
     box.placeholder = placeholder;
     box.value = state[key] || "";
@@ -1189,6 +1195,19 @@ function setup(node, opts = null) {
   const ideaBar = el("div", "h3sr-line");
   const ideaActs = el("div", "h3sr-line");
   ideaActs.style.marginLeft = "auto";
+  const autoDraftLabel = el("label", "h3sr-auto-draft");
+  const autoDraftInput = document.createElement("input");
+  autoDraftInput.type = "checkbox";
+  autoDraftInput.checked = state.auto_draft;
+  autoDraftInput.title = "Run the connected LLM automatically for every queue execution and use its draft for that run.";
+  stop(autoDraftInput);
+  autoDraftInput.addEventListener("change", () => {
+    state.auto_draft = autoDraftInput.checked;
+    paintExternalText(!!externalTextApi?.connected);
+    write();
+  });
+  autoDraftLabel.append(autoDraftInput, document.createTextNode("Auto-draft on queue"));
+  autoDraftLabel.style.display = host ? "inline-flex" : "none";
   const draftBtn = el("button", "h3sr-btn", "Draft");
   draftBtn.title = "Write the summary, the opening, and the shots from the draft.";
   stop(draftBtn);
@@ -1212,7 +1231,7 @@ function setup(node, opts = null) {
     });
     ideaActs.appendChild(button);
   }
-  ideaActs.append(draftBtn, scenesBtn);
+  ideaActs.append(autoDraftLabel, draftBtn, scenesBtn);
   ideaBar.append(el("span", "h3sr-mini", "idea"), ideaActs);
   const ideaBox = document.createElement("textarea");
   ideaBox.rows = 3;
@@ -1224,10 +1243,13 @@ function setup(node, opts = null) {
     state.idea = ideaBox.value;
     write();
   });
+  const ideaExternalStatus = el("div", "h3sr-external-text");
+  ideaExternalStatus.append(el("span", "h3sr-external-dot"), el("strong", null, "Idea Input Connected"), el("span", "h3sr-external-note", ""));
   scenesBtn.addEventListener("click", () => openSceneMenu());
   const draftBand = el("div", "h3sr-band");
-  draftBand.appendChild(el("div", "h3sr-band-label", "Draft"));
-  draftWrap.append(styleShotLine, ideaBar, ideaBox);
+  draftBand.dataset.stage = "draft";
+  draftBand.appendChild(el("div", "h3sr-band-label", "02 · Build scene"));
+  draftWrap.append(styleShotLine, ideaBar, ideaBox, ideaExternalStatus);
   draftBand.appendChild(draftWrap);
   const motionRow = el("div", "h3sr-line");
   for (const [key, label, title] of [
@@ -1250,7 +1272,9 @@ function setup(node, opts = null) {
   draftWrap.appendChild(motionRow);
   const summaryWrap = field("summary:", taskSel);
   const summaryBox = area("summary", 3, "the woman sits on the sofa and looks at the camera");
-  summaryWrap.appendChild(summaryBox);
+  const summaryExternalStatus = el("div", "h3sr-external-text");
+  summaryExternalStatus.append(el("span", "h3sr-external-dot"), el("strong", null, "Summary Input Connected"), el("span", "h3sr-external-note", "ext_summary replaces this text for each queue run."));
+  summaryWrap.append(summaryBox, summaryExternalStatus);
   const openingWrap = clausePicker(state, "opening", "opening, before [Shot 1]", OPENING_STARTERS, "one or two sentences of style and light", "openings");
   const openingBox = openingWrap.querySelector("textarea");
   styleSel.addEventListener("change", () => {
@@ -1283,7 +1307,35 @@ function setup(node, opts = null) {
     schedule();
   });
   detailedHead.appendChild(reinforceBtn);
-  detailedWrap.append(detailedHead, area("detailed", 5, "[Shot 1] <Subject 1> does …"));
+  const detailedArea = area("detailed", 5, "[Shot 1] <Subject 1> does …");
+  const externalTextStatus = el("div", "h3sr-external-text");
+  const externalTextNote = el("span", "h3sr-external-note", "ext_detailed_description replaces this text for each queue run.");
+  externalTextStatus.append(
+    el("span", "h3sr-external-dot"),
+    el("strong", null, "Detailed Description Input Connected"),
+    externalTextNote,
+  );
+  function externalConnected(field) {
+    if (typeof externalTextApi?.isConnected === "function") return externalTextApi.isConnected(field);
+    return field === "detailed" && !!externalTextApi?.connected;
+  }
+  function paintExternalText() {
+    const ideaConnected = externalConnected("idea");
+    const summaryConnected = externalConnected("summary");
+    const detailedConnected = externalConnected("detailed");
+    ideaBox.style.display = ideaConnected ? "none" : "";
+    ideaExternalStatus.style.display = ideaConnected ? "" : "none";
+    ideaExternalStatus.lastChild.textContent = state.auto_draft
+      ? "Used as the scene idea for each queued draft."
+      : "Enable Auto-draft on queue to use this connected idea.";
+    summaryBox.style.display = summaryConnected ? "none" : "";
+    summaryExternalStatus.style.display = summaryConnected ? "" : "none";
+    detailedArea.style.display = detailedConnected ? "none" : "";
+    externalTextStatus.style.display = detailedConnected ? "" : "none";
+  }
+  paintExternalText();
+  unsubscribeExternalText = externalTextApi?.subscribe(paintExternalText) || null;
+  detailedWrap.append(detailedHead, detailedArea, externalTextStatus);
   const draftView = el("pre", "h3sr-preview", "");
   draftView.style.display = "none";
   const draftActs = el("div", "h3sr-line");
@@ -1362,6 +1414,7 @@ function setup(node, opts = null) {
   });
 
   const promptBand = el("div", "h3sr-band");
+  promptBand.dataset.stage = "prompt";
   const promptHead = el("button", "h3sr-band-head", "");
   stop(promptHead);
   const promptMeta = el("span", "h3sr-band-meta", "summary · opening · shots · sound");
@@ -1372,7 +1425,7 @@ function setup(node, opts = null) {
     ensureUi(state);
     const open = !!state.ui.promptOpen;
     promptHead.textContent = "";
-    promptHead.append(document.createTextNode(open ? "▾ Prompt" : "▸ Prompt"), promptMeta);
+    promptHead.append(document.createTextNode(open ? "▾ 03 · Prompt & review" : "▸ 03 · Prompt & review"), promptMeta);
     promptBody.style.display = open ? "" : "none";
   }
   promptHead.addEventListener("click", () => {
@@ -2774,6 +2827,9 @@ function setup(node, opts = null) {
     } catch (e) { /* keep the editor state */ }
     if (!Array.isArray(state.subjects)) state.subjects = [];
     if (!Array.isArray(state.wardrobes)) state.wardrobes = [];
+    state.auto_draft = !!state.auto_draft;
+    autoDraftInput.checked = state.auto_draft;
+    paintExternalText(!!externalTextApi?.connected);
     ensureUi(state);
     hideOpenCards();
     keepMotion();
@@ -2814,6 +2870,7 @@ function setup(node, opts = null) {
   const previousRemoved = node.onRemoved;
   node.onRemoved = function () {
     previousRemoved?.apply(this, arguments);
+    unsubscribeExternalText?.();
     closeMenu();
     closeSceneMenu();
     finishVision();

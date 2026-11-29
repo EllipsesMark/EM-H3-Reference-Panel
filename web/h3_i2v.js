@@ -36,6 +36,8 @@ const CSS = `
 .h3v-title { color:#46b4e6; font-weight:700; font-size:13px; white-space:nowrap; }
 .h3v-mode { color:#888; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
 .h3v-hint { color:#888; white-space:pre-wrap; word-break:break-word; }
+.h3v-external-note { padding:6px 8px; border:1px solid #7b5a24; border-radius:5px;
+  background:#2d2416; color:#e7b15a; font:11px/1.4 sans-serif; }
 .h3v-btn { background:#333; border:1px solid #555; border-radius:4px; color:#bbb;
   font:11px sans-serif; cursor:pointer; padding:2px 8px; line-height:16px; white-space:nowrap; }
 .h3v-btn:hover { border-color:#46b4e6; color:#fff; }
@@ -402,6 +404,8 @@ function alignmentLine(mode, seconds) {
 
 function setup(node, opts = null) {
   const host = opts && opts.container ? opts : null;
+  const externalTextApi = host?.externalTextApi;
+  let unsubscribeExternalText = null;
   const flag = host ? "_h3vHotMounted" : "_h3vMounted";
   if (node[flag] || (!host && typeof node.addDOMWidget !== "function")) return;
   const stateWidget = host?.stateApi || node.widgets?.find((widget) => widget.name === "state");
@@ -559,6 +563,22 @@ function setup(node, opts = null) {
   stop(promptBox);
   promptWrap.appendChild(promptBox);
   const hint = el("div", "h3v-hint", "Pick a first frame, a last frame, or both. Neither is T2VA.");
+  const externalTextNotice = el("div", "h3v-external-note", "");
+  function paintExternalTextNotice() {
+    const connected = typeof externalTextApi?.isConnected === "function"
+      ? [
+        ["detailed", "ext_detailed_description"],
+        ["idea", "ext_idea"],
+        ["summary", "ext_summary"],
+      ].filter(([field]) => externalTextApi.isConnected(field)).map(([, label]) => label)
+      : (externalTextApi?.connected ? ["ext_detailed_description"] : []);
+    externalTextNotice.style.display = connected.length ? "" : "none";
+    externalTextNotice.textContent = connected.length
+      ? `${connected.join(", ")} input${connected.length > 1 ? "s are" : " is"} not used in I2V mode.`
+      : "";
+  }
+  paintExternalTextNotice();
+  unsubscribeExternalText = externalTextApi?.subscribe(paintExternalTextNotice) || null;
 
   // Frame slots. The file loads inside the node; a wired socket still wins.
   const frames = el("div", "h3v-frames");
@@ -788,7 +808,16 @@ function setup(node, opts = null) {
     for (const slot of Object.values(frameSlots)) slot.paint();
   }
 
-  root.append(bar, frames, controls, draftBar, ideaBox, motionRow, preview, draftActs, promptWrap, hint);
+  const frameStage = el("div", "h3v-stage");
+  frameStage.dataset.stage = "frames";
+  frameStage.append(el("div", "h3v-stage-label", "01 · Frames"), frames);
+  const draftStage = el("div", "h3v-stage");
+  draftStage.dataset.stage = "draft";
+  draftStage.append(el("div", "h3v-stage-label", "02 · Build scene"), controls, draftBar, ideaBox, motionRow, preview, draftActs);
+  const promptStage = el("div", "h3v-stage");
+  promptStage.dataset.stage = "prompt";
+  promptStage.append(el("div", "h3v-stage-label", "03 · Prompt & review"), promptWrap, externalTextNotice);
+  root.append(bar, frameStage, draftStage, promptStage, hint);
 
   function graphLink(linkId) {
     const links = app.graph?.links;
@@ -1129,6 +1158,7 @@ function setup(node, opts = null) {
   const previousRemoved = node.onRemoved;
   node.onRemoved = function () {
     previousRemoved?.apply(this, arguments);
+    unsubscribeExternalText?.();
     finishClock();
   };
 

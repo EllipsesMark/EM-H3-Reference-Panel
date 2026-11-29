@@ -1,7 +1,7 @@
 [project]
 name = "em-subject-hot-swap"
 description = "ComfyUI nodes for MiniMax H3 subject prompting, RefMods, and I2V workflows."
-version = "1.0.0"
+version = "1.2.1"
 license = { file = "LICENSE" }
 dependencies = []
 

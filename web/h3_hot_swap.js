@@ -67,19 +67,19 @@ const EMPTY = {
   stills: {
     task: "reference generation", subjects: [], summary: "", opening: "",
     detailed: "", soundscape: "", music: "", idea: "", pass: "develop",
-    subject_reinforced: true,
+    auto_draft: false, subject_reinforced: true,
   },
   refmods: {
     task: "reference generation", mods: [], summary: "", opening: "",
     detailed: "", soundscape: "", music: "", idea: "", pass: "develop",
-    style_mode: "amateur", shot_size: "medium close-up",
+    auto_draft: false, style_mode: "amateur", shot_size: "medium close-up",
     motion: { weight: false, contact: false, follow: false, settle: false },
     subject_reinforced: true,
   },
   mix: {
     task: "reference generation", mods: [], summary: "", opening: "",
     detailed: "", soundscape: "", music: "", idea: "", pass: "develop",
-    style_mode: "amateur", shot_size: "medium close-up",
+    auto_draft: false, style_mode: "amateur", shot_size: "medium close-up",
     motion: { weight: false, contact: false, follow: false, settle: false },
     subject_reinforced: true,
   },
@@ -122,6 +122,39 @@ const CSS = `
   border:none; border-radius:0; padding:0; background:transparent;
   height:auto; min-height:100%; flex:1; overflow:visible; }
 .h3hs-shell .h3sr-title, .h3hs-shell .h3m-title, .h3hs-shell .h3h-title, .h3hs-shell .h3v-title { display:none; }
+.h3hs-shell .h3sr-band, .h3hs-shell .h3m-band, .h3hs-shell .h3h-band {
+  border:1px solid #343a3d; border-radius:7px; padding:7px 9px; background:#1d1f20;
+  gap:7px; transition:border-color .15s, box-shadow .15s; }
+.h3hs-shell .h3sr-band:focus-within, .h3hs-shell .h3m-band:focus-within, .h3hs-shell .h3h-band:focus-within,
+.h3hs-shell .h3v-stage:focus-within {
+  border-color:#46b4e6; box-shadow:0 0 0 1px #46b4e6; }
+.h3hs-shell .h3v-stage { display:flex; flex-direction:column; gap:7px; padding:7px 9px;
+  border:1px solid #343a3d; border-radius:7px; background:#1d1f20; transition:border-color .15s, box-shadow .15s; }
+.h3hs-shell .h3v-stage-label { padding:3px 0 6px; border-bottom:1px solid #343a3d;
+  color:#d3dadd; font:600 11px/1.4 sans-serif; letter-spacing:.02em; }
+.h3hs-shell .h3sr-band-label, .h3hs-shell .h3m-band-label, .h3hs-shell .h3h-band-label,
+.h3hs-shell .h3sr-band-head, .h3hs-shell .h3m-band-head, .h3hs-shell .h3h-band-head {
+  border-bottom-color:#343a3d; color:#d3dadd; padding:3px 0 6px; font-size:11px; }
+.h3hs-shell .h3sr-band-label, .h3hs-shell .h3m-band-label, .h3hs-shell .h3h-band-label,
+.h3hs-shell .h3sr-band-head, .h3hs-shell .h3m-band-head, .h3hs-shell .h3h-band-head {
+  letter-spacing:.02em; }
+.h3hs-shell .h3sr-band-meta, .h3hs-shell .h3m-band-meta, .h3hs-shell .h3h-band-meta {
+  color:#7f8a8e; }
+.h3hs-shell .h3sr-list, .h3hs-shell .h3m-list, .h3hs-shell .h3h-list { gap:7px; }
+.h3hs-shell .h3sr-row, .h3hs-shell .h3m-row, .h3hs-shell .h3h-row {
+  border:1px solid #343a3d; border-radius:6px; }
+.h3hs-shell .h3sr-external-text, .h3hs-shell .h3m-external-text, .h3hs-shell .h3h-external-text {
+  display:flex; align-items:center; gap:8px; min-height:34px; padding:7px 9px;
+  border:1px solid #3b4346; border-radius:5px; background:#191b1c; color:#aeb9bd; font:11px sans-serif; }
+.h3hs-shell .h3sr-external-dot, .h3hs-shell .h3m-external-dot, .h3hs-shell .h3h-external-dot {
+  width:7px; height:7px; flex:0 0 auto; border-radius:50%; background:#46b4e6; }
+.h3hs-shell .h3sr-external-note, .h3hs-shell .h3m-external-note, .h3hs-shell .h3h-external-note {
+  color:#778286; font-size:10px; }
+.h3hs-shell .h3sr-auto-draft, .h3hs-shell .h3m-auto-draft, .h3hs-shell .h3h-auto-draft {
+  display:inline-flex; align-items:center; gap:5px; border:1px solid #3b4346; border-radius:4px;
+  padding:3px 6px; color:#aeb9bd; background:#191b1c; font:10px sans-serif; white-space:nowrap; }
+.h3hs-shell .h3sr-auto-draft input, .h3hs-shell .h3m-auto-draft input, .h3hs-shell .h3h-auto-draft input {
+  margin:0; accent-color:#46b4e6; }
 `;
 
 function ensureStyle() {
@@ -240,6 +273,30 @@ function setup(node) {
   if (!stateWidget) return;
   node._h3hsShellMounted = true;
   ensureStyle();
+
+  const externalTextListeners = new Set();
+  const externalInputNames = {
+    detailed: "external_prompt_overwrite",
+    idea: "ext_idea",
+    summary: "ext_summary",
+  };
+  const externalTextConnected = (field = "detailed") => {
+    const name = externalInputNames[field];
+    return !!name && node.inputs?.find((input) => input && input.name === name && input.link != null);
+  };
+  const legacyDetailedInput = node.inputs?.find(
+    (input) => input && input.name === "external_prompt_overwrite",
+  );
+  if (legacyDetailedInput) legacyDetailedInput.label = "ext_detailed_description";
+  const notifyExternalText = () => {
+    for (const listener of externalTextListeners) listener();
+  };
+  const previousConnectionsChange = node.onConnectionsChange;
+  node.onConnectionsChange = function () {
+    const result = previousConnectionsChange?.apply(this, arguments);
+    queueMicrotask(notifyExternalText);
+    return result;
+  };
 
   for (const name of HIDDEN_WIDGETS) hideWidget(node.widgets?.find((w) => w.name === name));
   const si = node.inputs?.findIndex((x) => x && x.name === "state") ?? -1;
@@ -395,6 +452,14 @@ function setup(node) {
     fn(node, {
       container: pane,
       stateApi: modeStateApi(getEnv, setEnv, modeId),
+      externalTextApi: {
+        get connected() { return externalTextConnected("detailed"); },
+        isConnected: externalTextConnected,
+        subscribe(listener) {
+          externalTextListeners.add(listener);
+          return () => externalTextListeners.delete(listener);
+        },
+      },
     });
     mounted[modeId] = true;
   }
@@ -455,6 +520,7 @@ function setup(node) {
     env = parseEnvelope(stateWidget.value);
     syncBand();
     showMode(env.mode || "mix");
+    notifyExternalText();
   };
 
   persist();

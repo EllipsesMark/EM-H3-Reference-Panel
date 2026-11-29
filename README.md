@@ -53,7 +53,7 @@ The shared example has its API key field cleared. Configure your own backend cre
 
 ## The Hot Swap node
 
-The node keeps all four tabs' state in the workflow. Changing tabs changes the active mode but does not erase the other tabs. **Only the selected tab runs when the graph is queued.** The panel and hidden state are serialized with the ComfyUI workflow, so save the workflow to preserve edits.
+The node keeps all four tabs' state in the workflow. Changing tabs changes the active mode but does not erase the other tabs. **Only the selected tab runs when the graph is queued.** Ref Images, RefMods, and Mix share a References → Build scene → Prompt & review flow while retaining their different reference sources. I2V keeps its dedicated frame-and-prompt workflow.
 
 ### Shared size and duration controls
 
@@ -71,6 +71,9 @@ Use this when the references are ordinary pictures, clips, or audio—not saved 
 - Video and audio references can be added from the panel's media pickers. Video references use the supported H3 reference-video path; audio references can provide a voice/timbre reference.
 - Use **Describe** to ask the connected LLM to fill the row's `who` and `keep` text. Review and edit those fields; descriptions are not a substitute for checking the image.
 - Write the idea and prompt sections, or use **Draft** to get an editable proposal. Accepting a draft copies it into the prompt fields; it does not run the video generation.
+- Connect a `STRING` output to `ext_idea` to supply the scene idea to **Auto-draft on queue**, or to `ext_summary` / `ext_detailed_description` to replace those fields for each queue run. Connected fields show **Input Connected** in place of their editor; use a selector upstream to choose one text entry per run.
+- The detailed-description socket keeps its legacy internal name for workflow compatibility, but is labeled `ext_detailed_description` on the node.
+- **Auto-draft on queue** is off by default. When enabled, each execution uses `ext_idea` if connected, otherwise the panel's scene idea, runs the connected LLM, and uses that draft for the current run without changing saved editor fields. `ext_summary` and `ext_detailed_description` are applied after drafting, so they take precedence over the matching generated fields.
 - Queueing this tab encodes the selected reference inputs and assembles the H3 conditioning. It does not modify the source pictures.
 
 ### Tab: RefMods
@@ -82,7 +85,8 @@ Use this when you already have encoded `.safetensors` RefMods under `ComfyUI/mod
 - **Looks** opens the available stills/previews for a RefMod. **Set cover** selects the canonical preview used by the picker and Describe. Older latent-only RefMods may need a one-time VAE decode before their looks appear.
 - **Describe** fills the row's `who`/`keep` description from its selected cover and the connected LLM. Review before use.
 - **Save to RefMod** writes the row's description (`who`), `keep`, and concept metadata into the selected existing RefMod file. It does **not** encode another RefMod and does not replace the latent. Choose the target RefMod first; a non-empty `who` line is required.
-- Draft is a proposal for the prompt text. Accept or edit it before queueing.
+- Draft is a proposal for the prompt text. Accept or edit it before queueing. The **Auto-draft on queue** option can instead generate and use a fresh draft for each execution.
+- Connect `ext_idea` to provide the queue-time Auto-draft idea, `ext_summary` to replace the summary, or `ext_detailed_description` to replace the detailed prompt field. These connections are available in Ref Images, RefMods, and Mix; they are ignored in I2V.
 
 ### Tab: Mix
 
@@ -93,12 +97,13 @@ Use this when the prompt needs both reusable RefMods and ordinary still pictures
 - The generated prompt numbers and describes RefMods and pictures as separate reference types. Use the row's concept, `who`/`keep`, strength, and shot assignment to control how each one is described.
 - **Create** is available from the panel's New/Create workflow to encode new RefMods; it is separate from adding an existing RefMod or a still row.
 - The H3 video VAE is required when picture rows must be encoded into H3 reference latents. A workflow with only RefMods may not need it for the Mix encode itself, though the VAE is needed for preview baking.
+- `ext_idea`, `ext_summary`, and `ext_detailed_description` behave the same as in Ref Images.
 
 ### Tab: I2V
 
 Use this for image-to-video prompts with an optional opening and/or ending frame. Pick the frame files in the panel. The frame selection determines the mode: no frame is text-to-video, a first frame is image-to-video, and first plus last frames constrain both ends.
 
-Write a prompt directly or use **Draft** for an editable base-guide draft. The I2V guide, prompt assembly, and validator are bundled with this pack and check duration and frame alignment before encoding. This tab uses the H3 video VAE. Queueing does not call the LLM; the bundled loader is used only when you explicitly request Draft.
+Write a prompt directly or use **Draft** for an editable base-guide draft. The I2V guide, prompt assembly, and validator are bundled with this pack and check duration and frame alignment before encoding. This tab uses the H3 video VAE. Queueing does not call the LLM; the bundled loader is used only when you explicitly request Draft. The `ext_idea`, `ext_summary`, and `ext_detailed_description` inputs apply to Ref Images, RefMods, and Mix, not I2V.
 
 ## Create: make a new RefMod
 
@@ -127,7 +132,7 @@ Choose **GGUF** or **HTTP** in `backend`:
 - **HTTP**: connect to an OpenAI-compatible `/chat/completions` server, for example LM Studio, llama.cpp server, Ollama's OpenAI-compatible endpoint, or a compatible service. Set the base URL and model id. The server must support image inputs for vision-based Describe; it handles its own model/projector. Prompt text and any selected images are sent to that server. Use `none` for a local server API key. **API keys are saved in workflow JSON**, so do not save/share a workflow containing a secret.
 - **Diagnostics**: enable the switch on the loader to write request-correlated Draft/Describe events to `ComfyUI/user/hot_swap_diagnostics.log` (rotates at 2 MiB, keeping three backups). The log records model/settings and stage timings, not prompt or image contents or API keys. Error messages in the panel include a diagnostic ID to find the matching request.
 
-The model is loaded or contacted only when you click Describe or Draft; queueing the H3 prompt/conditioning does not invoke the LLM. A graph can still be used without an LLM connection by entering prompt text manually. `llama-cpp-python` is needed only for GGUF mode and must be importable by ComfyUI. This pack cannot install a universal wheel because llama.cpp builds are Python-, platform-, and GPU-specific. HTTP mode avoids that local binary requirement.
+The model is loaded or contacted when you click Describe or Draft, or when **Auto-draft on queue** is enabled in Ref Images, RefMods, or Mix. Queueing otherwise does not invoke the LLM. Auto-draft runs once per queued execution and bypasses output caching so repeated runs can produce fresh drafts. A graph can still be used without an LLM connection by entering prompt text manually. `llama-cpp-python` is needed only for GGUF mode and must be importable by ComfyUI. This pack cannot install a universal wheel because llama.cpp builds are Python-, platform-, and GPU-specific. HTTP mode avoids that local binary requirement.
 
 ## What is saved, and where
 

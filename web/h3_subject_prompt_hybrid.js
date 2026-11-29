@@ -330,6 +330,7 @@ function defaultState() {
     music: "",
     idea: "",
     pass: "develop",
+    auto_draft: false,
     style_mode: "amateur",
     shot_size: "medium close-up",
     motion: { weight: false, contact: false, follow: false, settle: false },
@@ -528,6 +529,8 @@ function pieceText(desc) {
 
 function setup(node, opts = null) {
   const host = opts && opts.container ? opts : null;
+  const externalTextApi = host?.externalTextApi;
+  let unsubscribeExternalText = null;
   const flag = host ? "_h3hHotMounted" : "_h3hMounted";
   if (node[flag] || (!host && typeof node.addDOMWidget !== "function")) return;
   const stateWidget = host?.stateApi || node.widgets?.find((w) => w.name === "state");
@@ -545,6 +548,7 @@ function setup(node, opts = null) {
     const parsed = JSON.parse(stateWidget.value || "{}");
     if (parsed && typeof parsed === "object") state = migrateState(parsed);
   } catch (e) { /* fresh */ }
+  state.auto_draft = !!state.auto_draft;
 
   const write = () => {
     ensureUi(state);
@@ -633,13 +637,15 @@ function setup(node, opts = null) {
   let wardrobeCache = null;
 
   const refsBand = el("div", "h3h-band");
-  refsBand.appendChild(el("div", "h3h-band-label", "Refs"));
+  refsBand.dataset.stage = "references";
+  refsBand.appendChild(el("div", "h3h-band-label", "01 · References"));
   const list = el("div", "h3h-list");
   refsBand.appendChild(list);
   const mapLine = el("div", "h3h-map", "");
 
   const draftBand = el("div", "h3h-band");
-  draftBand.appendChild(el("div", "h3h-band-label", "Draft"));
+  draftBand.dataset.stage = "draft";
+  draftBand.appendChild(el("div", "h3h-band-label", "02 · Build scene"));
   const draftWrap = el("div", "h3h-sec");
   const styleShotLine = el("div", "h3h-line");
   const styleSel = document.createElement("select");
@@ -667,6 +673,19 @@ function setup(node, opts = null) {
   const ideaBar = el("div", "h3h-line");
   const ideaActs = el("div", "h3h-line");
   ideaActs.style.marginLeft = "auto";
+  const autoDraftLabel = el("label", "h3h-auto-draft");
+  const autoDraftInput = document.createElement("input");
+  autoDraftInput.type = "checkbox";
+  autoDraftInput.checked = state.auto_draft;
+  autoDraftInput.title = "Run the connected LLM automatically for every queue execution and use its draft for that run.";
+  stop(autoDraftInput);
+  autoDraftInput.addEventListener("change", () => {
+    state.auto_draft = autoDraftInput.checked;
+    paintExternalText(!!externalTextApi?.connected);
+    write();
+  });
+  autoDraftLabel.append(autoDraftInput, document.createTextNode("Auto-draft on queue"));
+  autoDraftLabel.style.display = host ? "inline-flex" : "none";
   const draftBtn = el("button", "h3h-btn", "Draft");
   stop(draftBtn);
   const draftLive = el("span", "h3h-live", "");
@@ -682,7 +701,7 @@ function setup(node, opts = null) {
     });
     ideaActs.appendChild(button);
   }
-  ideaActs.append(draftBtn, draftLive);
+  ideaActs.append(autoDraftLabel, draftBtn, draftLive);
   ideaBar.append(el("span", "h3h-mini", "idea"), ideaActs);
   const ideaBox = document.createElement("textarea");
   ideaBox.rows = 3;
@@ -690,7 +709,9 @@ function setup(node, opts = null) {
   ideaBox.value = state.idea || "";
   stop(ideaBox);
   ideaBox.addEventListener("input", () => { state.idea = ideaBox.value; write(); });
-  draftWrap.append(styleShotLine, ideaBar, ideaBox);
+  const ideaExternalStatus = el("div", "h3h-external-text");
+  ideaExternalStatus.append(el("span", "h3h-external-dot"), el("strong", null, "Idea Input Connected"), el("span", "h3h-external-note", ""));
+  draftWrap.append(styleShotLine, ideaBar, ideaBox, ideaExternalStatus);
   draftBand.appendChild(draftWrap);
 
   // Motion guidance for the Draft LLM (same set as RefMod / Ref).
@@ -775,7 +796,10 @@ function setup(node, opts = null) {
   const summaryWrap = el("div", "h3h-sec");
   const summaryHead = el("div", "h3h-line");
   summaryHead.append(el("span", "h3h-lbl", "summary:"), taskSel);
-  summaryWrap.append(summaryHead, area("summary", 3, "the woman sits on the sofa"));
+  const summaryBox = area("summary", 3, "the woman sits on the sofa");
+  const summaryExternalStatus = el("div", "h3h-external-text");
+  summaryExternalStatus.append(el("span", "h3h-external-dot"), el("strong", null, "Summary Input Connected"), el("span", "h3h-external-note", "ext_summary replaces this text for each queue run."));
+  summaryWrap.append(summaryHead, summaryBox, summaryExternalStatus);
 
   const openingWrap = el("div", "h3h-sec");
   const openingHead = el("div", "h3h-line");
@@ -816,7 +840,35 @@ function setup(node, opts = null) {
     schedule();
   });
   detailedHead.appendChild(reinforceBtn);
-  detailedWrap.append(detailedHead, area("detailed", 5, "[Shot 1] <Subject 1> does …"));
+  const detailedArea = area("detailed", 5, "[Shot 1] <Subject 1> does …");
+  const externalTextStatus = el("div", "h3h-external-text");
+  const externalTextNote = el("span", "h3h-external-note", "ext_detailed_description replaces this text for each queue run.");
+  externalTextStatus.append(
+    el("span", "h3h-external-dot"),
+    el("strong", null, "Detailed Description Input Connected"),
+    externalTextNote,
+  );
+  function externalConnected(field) {
+    if (typeof externalTextApi?.isConnected === "function") return externalTextApi.isConnected(field);
+    return field === "detailed" && !!externalTextApi?.connected;
+  }
+  function paintExternalText() {
+    const ideaConnected = externalConnected("idea");
+    const summaryConnected = externalConnected("summary");
+    const detailedConnected = externalConnected("detailed");
+    ideaBox.style.display = ideaConnected ? "none" : "";
+    ideaExternalStatus.style.display = ideaConnected ? "" : "none";
+    ideaExternalStatus.lastChild.textContent = state.auto_draft
+      ? "Used as the scene idea for each queued draft."
+      : "Enable Auto-draft on queue to use this connected idea.";
+    summaryBox.style.display = summaryConnected ? "none" : "";
+    summaryExternalStatus.style.display = summaryConnected ? "" : "none";
+    detailedArea.style.display = detailedConnected ? "none" : "";
+    externalTextStatus.style.display = detailedConnected ? "" : "none";
+  }
+  paintExternalText();
+  unsubscribeExternalText = externalTextApi?.subscribe(paintExternalText) || null;
+  detailedWrap.append(detailedHead, detailedArea, externalTextStatus);
   const soundWrap = el("div", "h3h-sec");
   soundWrap.append(el("div", "h3h-lbl", "overall_soundscape:"), area("soundscape", 2, "room tone"));
   const musicWrap = el("div", "h3h-sec");
@@ -841,6 +893,7 @@ function setup(node, opts = null) {
   });
 
   const promptBand = el("div", "h3h-band");
+  promptBand.dataset.stage = "prompt";
   const promptHead = el("button", "h3h-band-head", "");
   stop(promptHead);
   const promptMeta = el("span", "h3h-band-meta", "summary · opening · shots · sound");
@@ -851,7 +904,7 @@ function setup(node, opts = null) {
     ensureUi(state);
     const open = !!state.ui.promptOpen;
     promptHead.textContent = "";
-    promptHead.append(document.createTextNode(open ? "▾ Prompt" : "▸ Prompt"), promptMeta);
+    promptHead.append(document.createTextNode(open ? "▾ 03 · Prompt & review" : "▸ 03 · Prompt & review"), promptMeta);
     promptBody.style.display = open ? "" : "none";
   }
   promptHead.addEventListener("click", () => {
@@ -3697,6 +3750,9 @@ function setup(node, opts = null) {
       const parsed = JSON.parse(stateWidget.value || "{}");
       if (parsed && typeof parsed === "object") state = migrateState(parsed);
     } catch (e) { /* keep */ }
+    state.auto_draft = !!state.auto_draft;
+    autoDraftInput.checked = state.auto_draft;
+    paintExternalText(!!externalTextApi?.connected);
     ideaBox.value = state.idea || "";
     taskSel.value = state.task || "reference generation";
     styleSel.value = STYLES.some(([value]) => value === state.style_mode) ? state.style_mode : "amateur";
@@ -3720,6 +3776,7 @@ function setup(node, opts = null) {
   const previousRemoved = node.onRemoved;
   node.onRemoved = function () {
     previousRemoved?.apply(this, arguments);
+    unsubscribeExternalText?.();
     document.querySelectorAll(".h3h-picker, .h3h-pick-blanket, .h3h-create").forEach((node) => node.remove());
   };
 

@@ -18,7 +18,7 @@ Manual Git install:
 
 ```powershell
 cd C:\ComfyUI\custom_nodes
-git clone https://github.com/EllipsesMark/EM-Subject-Hot-Swap.git ComfyUI-EM-H3-Reference-Panel
+git clone https://github.com/EllipsesMark/EM-H3-Reference-Panel.git ComfyUI-EM-H3-Reference-Panel
 ```
 
 Use the Python environment that launches ComfyUI for any Python package installation. There is no `requirements.txt`: ComfyUI supplies the normal node runtime dependencies (including PyTorch, NumPy, and Pillow). **Do not install a generic `llama-cpp-python` wheel into a different Python environment.** Its binary must match the ComfyUI Python version and the user's CPU/CUDA setup.

@@ -6,7 +6,7 @@ license = { file = "LICENSE" }
 dependencies = []
 
 [project.urls]
-Repository = "https://github.com/EllipsesMark/EM-Subject-Hot-Swap"
+Repository = "https://github.com/EllipsesMark/EM-H3-Reference-Panel"
 
 [tool.comfy]
 PublisherId = "ellipsesmark"

@@ -5,12 +5,12 @@ EM H3 Reference Panel is a ComfyUI custom-node pack for MiniMax H3 reference-gui
 1. **EM H3 Reference Panel** — a four-tab panel: Ref Images, RefMods, Mix, and I2V.
 2. **LLM (GGUF) - Loader** — selects a local GGUF and optional vision projector, or an HTTP chat endpoint, then provides the H3-compatible `llm` connection used by Describe and Draft.
 
-The separate `ComfyUI-H3-Subject-Hot-Swap` folder is an obsolete stub. Do not install that folder. This unified pack is the current implementation; its existing ComfyUI folder name remains `ComfyUI-EM-Subject-Hot-Swap` for compatibility.
+The separate `ComfyUI-H3-Subject-Hot-Swap` folder is an obsolete stub. Do not install that folder. This unified pack is the current implementation; its ComfyUI folder name is `ComfyUI-EM-H3-Reference-Panel`.
 
 ## Quick install
 
 1. Install/update ComfyUI with MiniMax H3 support.
-2. Put this repository folder in `ComfyUI/custom_nodes/ComfyUI-EM-Subject-Hot-Swap` (or install this repository by URL through ComfyUI Manager).
+2. Put this repository folder in `ComfyUI/custom_nodes/ComfyUI-EM-H3-Reference-Panel` (or install this repository by URL through ComfyUI Manager).
 3. Restart ComfyUI completely, then hard-refresh the browser tab.
 4. Search the node menu for **EM H3 Reference Panel** and **LLM (GGUF) - Loader**.
 
@@ -18,7 +18,7 @@ Manual Git install:
 
 ```powershell
 cd C:\ComfyUI\custom_nodes
-git clone https://github.com/EllipsesMark/EM-Subject-Hot-Swap.git ComfyUI-EM-Subject-Hot-Swap
+git clone https://github.com/EllipsesMark/EM-Subject-Hot-Swap.git ComfyUI-EM-H3-Reference-Panel
 ```
 
 Use the Python environment that launches ComfyUI for any Python package installation. There is no `requirements.txt`: ComfyUI supplies the normal node runtime dependencies (including PyTorch, NumPy, and Pillow). **Do not install a generic `llama-cpp-python` wheel into a different Python environment.** Its binary must match the ComfyUI Python version and the user's CPU/CUDA setup.

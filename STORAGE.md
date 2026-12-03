@@ -44,7 +44,7 @@ To “have more characters”: create more identity RefMods, or drop more files 
 **Inside this pack** (ships with the node):
 
 ```
-ComfyUI-EM-Subject-Hot-Swap/
+ComfyUI-EM-H3-Reference-Panel/
   data/
     wardrobe.json          ← catalogue index (categories + items)
     wardrobe/
@@ -96,7 +96,7 @@ Lives in **ComfyUI-EllipsesMark**. No files on disk — aspect / megapixels / mu
 | Characters & other RefMods | `models/refmods/**/*.safetensors` |
 | RefMod previews | `models/refmods/**/*.preview.jpg` |
 | Organized groups | subfolders under `models/refmods/` |
-| Shipped + custom clothing photos | `…/ComfyUI-EM-Subject-Hot-Swap/data/wardrobe/` |
+| Shipped + custom clothing photos | `…/ComfyUI-EM-H3-Reference-Panel/data/wardrobe/` |
 | Clothing index | `…/data/wardrobe.json` |
 | Saved who/keep text | `user/default/h3subject/library.json` |
 | One-off stills / audio for Ref2VA | Comfy `input/` (and audio paths) |

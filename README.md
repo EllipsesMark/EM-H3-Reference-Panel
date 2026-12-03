@@ -1,3 +1,5 @@
+AI wrote the following because ain't no way I would be able to document all of this by hand with the time that I had. If you see something, say something. Thanks
+
 # EM H3 Reference Panel
 
 EM H3 Reference Panel is a ComfyUI custom-node pack for MiniMax H3 reference-guided prompt preparation and I2V workflows. The pack exposes **two nodes**:

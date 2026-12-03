@@ -1,4 +1,4 @@
-"""EM Subject Hot Swap's RefMod writer implementation.
+"""EM H3 Reference Panel's RefMod writer implementation.
 
 Stills Ref2VA baggage is not here. Each row is a finished RefMod with a
 strength. The DiT gets the stored latent. CLIP sees baked looks only when
@@ -543,9 +543,9 @@ NODE_CLASS_MAPPINGS = {
     "H3DraftInstructions": H3DraftInstructions,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "H3SubjectHotSwap": "EM Subject Hot Swap",
-    "H3SubjectPromptRefMod": "EM Subject Hot Swap — RefMods",
-    "H3SubjectPromptHybrid": "EM Subject Hot Swap — Mix",
+    "H3SubjectHotSwap": "EM H3 Reference Panel",
+    "H3SubjectPromptRefMod": "EM H3 Reference Panel — RefMods",
+    "H3SubjectPromptHybrid": "EM H3 Reference Panel — Mix",
     "H3CreateRefMod": "H3 Create RefMod",
     "H3DeleteRefMod": "H3 Delete RefMod",
     "H3BakeRefModPreviews": "H3 Bake RefMod Previews",

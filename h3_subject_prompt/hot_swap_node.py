@@ -1,4 +1,4 @@
-"""EM Subject Hot Swap — one studio node, four jobs (Stills / RefMods / Mix / I2V).
+"""EM H3 Reference Panel — Ref Images, RefMods, Mix, and I2V in one node.
 
 Reuses the pack's existing writers and HTTP routes. Active tab only runs on queue.
 """
@@ -135,14 +135,14 @@ def parse_envelope(raw):
 
 
 class H3SubjectHotSwap:
-    """Tabbed studio: Stills, RefMods, Mix, or I2V — one encode path per queue."""
+    """Tabbed reference panel: Ref Images, RefMods, Mix, or I2V."""
 
-    CATEGORY = "EM Subject Hot Swap"
+    CATEGORY = "EM H3 Reference Panel"
     FUNCTION = "build"
     RETURN_TYPES = ("CONDITIONING", "LATENT", "STRING", "STRING")
     RETURN_NAMES = ("positive", "latent", "prompt", "report")
     DESCRIPTION = (
-        "EM Subject Hot Swap — Ref Images / RefMods / Mix / I2V in one node. "
+        "EM H3 Reference Panel — Ref Images / RefMods / Mix / I2V in one node. "
         "Pictures, videos, audio, and I2V frames are picked inside the panel. "
         "Only the active tab runs. ext_idea supplies Auto-draft, ext_summary and "
         "ext_detailed_description replace their matching fields in reference modes."
@@ -171,7 +171,7 @@ class H3SubjectHotSwap:
                 "state": ("STRING", {
                     "multiline": False,
                     "default": json.dumps(default_envelope(), separators=(",", ":")),
-                    "tooltip": "Hot Swap envelope: mode + stills/refmods/mix/i2v blobs.",
+                    "tooltip": "Reference Panel state: mode + stills/refmods/mix/i2v blobs.",
                 }),
             },
             "optional": {
@@ -288,7 +288,7 @@ class H3SubjectHotSwap:
             )
 
         positive, latent, prompt, report = out
-        head = f"hot swap: {mode} · {width}×{height} · {length} frames ({actual_seconds(length):.2f} s)"
+        head = f"Reference Panel: {mode} · {width}×{height} · {length} frames ({actual_seconds(length):.2f} s)"
         notes = []
         if auto_draft:
             notes.append("Auto-draft generated and accepted for this queue run.")

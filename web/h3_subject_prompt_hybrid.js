@@ -1,4 +1,4 @@
-// Internal Mix panel for EM Subject Hot Swap.
+// Internal Mix panel for EM H3 Reference Panel.
 
 import { app } from "../../scripts/app.js";
 import { api } from "../../scripts/api.js";
@@ -616,7 +616,7 @@ function setup(node, opts = null) {
   middleClickPan(root);
 
   const bar = el("div", "h3h-bar");
-  const title = el("span", "h3h-title", "EM Subject Hot Swap — Mix");
+  const title = el("span", "h3h-title", "EM H3 Reference Panel — Mix");
   const addRef = el("button", "h3h-btn", "Add RefMod");
   const newRef = el("button", "h3h-btn", "New…");
   newRef.title = "Create a visual or voice RefMod here (same encode path as H3 Create RefMod)";

@@ -1,4 +1,4 @@
-"""In-process GGUF inference for EM Subject Hot Swap.
+"""In-process GGUF inference for EM H3 Reference Panel.
 
 Loads only when Describe or Draft is requested. One model is cached at a time
 and can be released after each request so VRAM returns to H3 sampling. Context
@@ -195,7 +195,7 @@ def _load(model_path, mmproj_path, n_ctx, n_gpu_layers, diagnostics=False, diagn
         ctx = options["n_ctx"]
         desc = f"n_ctx={ctx}" + (" kv=q8_0" if "type_k" in options else "")
         print(
-            f"EM Subject Hot Swap LLM: loading {label} "
+            f"EM H3 Reference Panel LLM: loading {label} "
             f"({os.path.basename(model_path)}, {desc})",
             flush=True,
         )
@@ -227,7 +227,7 @@ def _load(model_path, mmproj_path, n_ctx, n_gpu_layers, diagnostics=False, diagn
             continue
         if ctx != int(n_ctx):
             print(
-                f"EM Subject Hot Swap LLM: loaded with {desc} "
+                f"EM H3 Reference Panel LLM: loaded with {desc} "
                 f"(requested n_ctx={n_ctx})",
                 flush=True,
             )

@@ -56,7 +56,7 @@ def _logger():
             _LOGGER = logger
         except Exception:
             logging.getLogger(__name__).exception(
-                "Could not initialize EM Subject Hot Swap diagnostics file."
+                "Could not initialize EM H3 Reference Panel diagnostics file."
             )
             return None
     return _LOGGER

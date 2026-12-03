@@ -1,8 +1,8 @@
-"""EM Subject Hot Swap's H3-compatible GGUF/HTTP handle node, adapted from EllipsesMark's LLM node.
+"""H3-compatible GGUF/HTTP handle node for EM H3 Reference Panel.
 
 The original EllipsesMark node emits ELLIPSESMARK_LLM, which cannot connect to
-Hot Swap's H3_LLM socket. This node preserves the useful GGUF/HTTP settings
-while returning the type Hot Swap and its internal writers expect.
+the panel's H3_LLM socket. This node preserves the useful GGUF/HTTP settings
+while returning the type expected by the panel and its internal writers.
 """
 
 from __future__ import annotations
@@ -39,13 +39,13 @@ def _gguf_files():
 class H3PromptLLMLoader:
     """Configure a local GGUF or an OpenAI-compatible chat-completions API."""
 
-    CATEGORY = "EM Subject Hot Swap"
+    CATEGORY = "EM H3 Reference Panel"
     FUNCTION = "configure"
     RETURN_TYPES = ("H3_LLM",)
     RETURN_NAMES = ("llm",)
     DESCRIPTION = (
         "Choose a local GGUF (with matching mmproj for vision) or an "
-        "OpenAI-compatible HTTP chat server for EM Subject Hot Swap Describe/Draft."
+        "OpenAI-compatible HTTP chat server for Reference Panel Describe/Draft."
     )
 
     @classmethod

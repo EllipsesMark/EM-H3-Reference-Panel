@@ -1,4 +1,4 @@
-// Internal RefMods panel for EM Subject Hot Swap, using shared Ref styling.
+// Internal RefMods panel for EM H3 Reference Panel, using shared Ref styling.
 // with LoRA-style RefMod rows instead of picture cards.
 
 import { app } from "../../scripts/app.js";
@@ -667,7 +667,7 @@ function setup(node, opts = null) {
   wheelPassthrough(root);
 
   const bar = el("div", "h3m-bar");
-  const title = el("span", "h3m-title", "EM Subject Hot Swap — RefMods");
+  const title = el("span", "h3m-title", "EM H3 Reference Panel — RefMods");
   const addBtn = el("button", "h3m-btn", "Add RefMod");
   addBtn.title = "Add a RefMod row";
   const newBtn = el("button", "h3m-btn", "New…");

@@ -1,4 +1,4 @@
-"""Assemble checks for EM Subject Hot Swap. No ComfyUI required."""
+"""Assemble checks for EM H3 Reference Panel. No ComfyUI required."""
 
 import os
 import sys

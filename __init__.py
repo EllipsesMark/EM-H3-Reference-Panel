@@ -1,7 +1,7 @@
-"""EM Subject Hot Swap: one public node plus its in-process GGUF config node.
+"""EM H3 Reference Panel plus its in-process GGUF config node.
 
 The dedicated writer classes are imported for their HTTP routes and are called
-internally by Hot Swap, but only Hot Swap and the LLM loader are registered in
+internally by the panel, but only the panel and the LLM loader are registered in
 ComfyUI's node menu.
 """
 
@@ -27,13 +27,13 @@ from .h3_llm import (
 )
 
 # Keep internal modules/routes loaded while exposing only the two supported
-# public nodes. Hot Swap directly invokes the writer classes for the active tab.
+# public nodes. The panel directly invokes the writer classes for the active tab.
 NODE_CLASS_MAPPINGS = {
     "H3SubjectHotSwap": _REFMOD["H3SubjectHotSwap"],
     "H3PromptLLMLoader": _LLM["H3PromptLLMLoader"],
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "H3SubjectHotSwap": "EM Subject Hot Swap",
+    "H3SubjectHotSwap": "EM H3 Reference Panel",
     "H3PromptLLMLoader": "LLM (GGUF) - Loader",
 }
 

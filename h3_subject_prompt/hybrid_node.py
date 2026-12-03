@@ -1,4 +1,4 @@
-"""Internal Mix writer for EM Subject Hot Swap."""
+"""Internal Mix writer for EM H3 Reference Panel."""
 
 from __future__ import annotations
 

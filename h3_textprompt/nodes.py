@@ -1,4 +1,4 @@
-"""Internal six-section MiniMax prompt writer for EM Subject Hot Swap."""
+"""Internal six-section MiniMax prompt writer for EM H3 Reference Panel."""
 
 import json
 
@@ -48,7 +48,7 @@ class H3SubjectPrompt:
 
 
 NODE_CLASS_MAPPINGS = {"H3SubjectPrompt": H3SubjectPrompt}
-NODE_DISPLAY_NAME_MAPPINGS = {"H3SubjectPrompt": "EM Subject Hot Swap — Prompt"}
+NODE_DISPLAY_NAME_MAPPINGS = {"H3SubjectPrompt": "EM H3 Reference Panel — Prompt"}
 
 
 try:

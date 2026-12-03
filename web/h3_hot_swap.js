@@ -1,5 +1,5 @@
 /**
- * EM Subject Hot Swap shell — tabs host the Ref Images / RefMods / Mix / I2V panels.
+ * EM H3 Reference Panel shell — tabs host the Ref Images / RefMods / Mix / I2V panels.
  * Same routes and chrome; envelope state; Hand-Tie widget hide; fixed sockets;
  * aspect + megapixel resolution with a live W×H readout.
  */
@@ -316,7 +316,7 @@ function setup(node) {
   const root = el("div", "h3hs-shell");
   stop(root);
   const bar = el("div", "h3hs-shell-bar");
-  bar.append(el("span", "h3hs-shell-title", "EM Subject Hot Swap"));
+  bar.append(el("span", "h3hs-shell-title", "EM H3 Reference Panel"));
 
   const sizeRow = el("div", "h3hs-shell-size");
   const widget = (name) => node.widgets?.find((x) => x.name === name);

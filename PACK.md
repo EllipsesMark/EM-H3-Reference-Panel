@@ -1,4 +1,4 @@
-# EM Subject Hot Swap — package map
+# EM H3 Reference Panel — package map
 
 The end-user guide is [`README.md`](README.md). This file is the short maintainer note.
 
@@ -6,10 +6,10 @@ The end-user guide is [`README.md`](README.md). This file is the short maintaine
 
 Only these two mappings are registered:
 
-- **EM Subject Hot Swap** (`H3SubjectHotSwap`) — Ref Images, RefMods, Mix, and I2V tabs.
+- **EM H3 Reference Panel** (`H3SubjectHotSwap`) — Ref Images, RefMods, Mix, and I2V tabs.
 - **LLM (GGUF) - Loader** (`H3PromptLLMLoader`) — emits the H3-compatible `H3_LLM` handle and supports GGUF or OpenAI-compatible HTTP chat.
 
-The dedicated writer classes remain internal implementation details. They are imported to register the panel/API routes and are called by the active Hot Swap tab; they are intentionally not listed as separate nodes.
+The dedicated writer classes remain internal implementation details. They are imported to register the panel/API routes and are called by the active panel tab; they are intentionally not listed as separate nodes.
 
 ## Runtime notes
 

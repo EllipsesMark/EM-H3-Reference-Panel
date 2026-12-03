@@ -1,4 +1,4 @@
-"""Internal Ref Images writer used by EM Subject Hot Swap.
+"""Internal Ref Images writer used by EM H3 Reference Panel.
 
 The original external H3 Subject Prompt node is not changed.
 This one calls the official MiniMax H3 Reference to Video encoder with only
@@ -388,7 +388,7 @@ NODE_CLASS_MAPPINGS = {
     "H3SubjectPromptRef": H3SubjectPromptRef,
 }
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "H3SubjectPromptRef": "EM Subject Hot Swap — Ref Images",
+    "H3SubjectPromptRef": "EM H3 Reference Panel — Ref Images",
 }
 
 

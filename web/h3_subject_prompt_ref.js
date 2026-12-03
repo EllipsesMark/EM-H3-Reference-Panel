@@ -1,4 +1,4 @@
-// Internal Ref Images panel for EM Subject Hot Swap.
+// Internal Ref Images panel for EM H3 Reference Panel.
 // The original external H3 Subject Prompt node is not changed.
 
 import { app } from "../../scripts/app.js";
@@ -1106,7 +1106,7 @@ function setup(node, opts = null) {
   wheelPassthrough(root);
 
   const bar = el("div", "h3sr-bar");
-  const title = el("span", "h3sr-title", "EM Subject Hot Swap — Ref Images");
+  const title = el("span", "h3sr-title", "EM H3 Reference Panel — Ref Images");
   const addBtn = el("button", "h3sr-btn", "Add subject");
   addBtn.title = "Add a subject row";
   const savedBtn = el("button", "h3sr-btn", "Saved ▾");

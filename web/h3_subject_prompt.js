@@ -1,4 +1,4 @@
-// Internal six-section prompt editor used by EM Subject Hot Swap.
+// Internal six-section prompt editor used by EM H3 Reference Panel.
 // Hidden `state` widget is the source of truth. Python builds the prompt.
 
 import { app } from "../../scripts/app.js";
@@ -276,7 +276,7 @@ function setup(node) {
   wheelPassthrough(root);
 
   const bar = el("div", "h3s-bar");
-  const title = el("span", "h3s-title", "EM Subject Hot Swap — Prompt");
+  const title = el("span", "h3s-title", "EM H3 Reference Panel — Prompt");
   const addBtn = el("button", "h3s-btn", "Add");
   addBtn.title = "Add a subject row";
   const savedBtn = el("button", "h3s-btn", "Saved ▾");

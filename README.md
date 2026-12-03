@@ -1,18 +1,18 @@
-# EM Subject Hot Swap
+# EM H3 Reference Panel
 
-EM Subject Hot Swap is a ComfyUI custom-node pack for MiniMax H3 prompt preparation. The pack exposes **two nodes**:
+EM H3 Reference Panel is a ComfyUI custom-node pack for MiniMax H3 reference-guided prompt preparation and I2V workflows. The pack exposes **two nodes**:
 
-1. **EM Subject Hot Swap** — a four-tab prompt studio: Ref Images, RefMods, Mix, and I2V.
+1. **EM H3 Reference Panel** — a four-tab panel: Ref Images, RefMods, Mix, and I2V.
 2. **LLM (GGUF) - Loader** — selects a local GGUF and optional vision projector, or an HTTP chat endpoint, then provides the H3-compatible `llm` connection used by Describe and Draft.
 
-The separate `ComfyUI-H3-Subject-Hot-Swap` folder is an obsolete stub. Do not install that folder. This unified pack is the current implementation; its ComfyUI folder name is `ComfyUI-EM-Subject-Hot-Swap`.
+The separate `ComfyUI-H3-Subject-Hot-Swap` folder is an obsolete stub. Do not install that folder. This unified pack is the current implementation; its existing ComfyUI folder name remains `ComfyUI-EM-Subject-Hot-Swap` for compatibility.
 
 ## Quick install
 
 1. Install/update ComfyUI with MiniMax H3 support.
 2. Put this repository folder in `ComfyUI/custom_nodes/ComfyUI-EM-Subject-Hot-Swap` (or install this repository by URL through ComfyUI Manager).
 3. Restart ComfyUI completely, then hard-refresh the browser tab.
-4. Search the node menu for **EM Subject Hot Swap** and **LLM (GGUF) - Loader**.
+4. Search the node menu for **EM H3 Reference Panel** and **LLM (GGUF) - Loader**.
 
 Manual Git install:
 
@@ -35,10 +35,10 @@ No separate RefMod library pack or EllipsesMark resolution-selector pack is requ
 
 ## First graph
 
-1. Add **EM Subject Hot Swap**.
+1. Add **EM H3 Reference Panel**.
 2. Connect the H3 model's `CLIP` output to the node's `clip` input.
 3. Connect the H3 video VAE to `vae`. Connect the audio VAE to `audio_vae` when the selected mode uses audio.
-4. Add **LLM (GGUF) - Loader** if you want Describe or Draft. Connect its `llm` output to Hot Swap's `llm` input.
+4. Add **LLM (GGUF) - Loader** if you want Describe or Draft. Connect its `llm` output to the panel's `llm` input.
 5. Choose a tab, fill its panel, and queue the workflow.
 
 The node returns `positive`, `latent`, `prompt`, and `report`. Connect `positive` and `latent` to the downstream H3 sampling workflow as appropriate. The node does not load a diffusion model or generate a video by itself.
@@ -47,11 +47,11 @@ Pictures, videos, audio, and I2V frames are selected in the panel; they are not 
 
 ## Example workflow
 
-[`examples/EllipsesMark_H3_Ref2V.json`](examples/EllipsesMark_H3_Ref2V.json) is the MiniMax H3 Ref2V example workflow and includes the **EM Subject Hot Swap** node. Its Markdown note lists the selected model files and required custom-node repositories. The EM pack must be installed for the node to load; its repository link will work after publication.
+[`examples/EllipsesMark_H3_Ref2V.json`](examples/EllipsesMark_H3_Ref2V.json) is the MiniMax H3 Ref2V example workflow and includes the **EM H3 Reference Panel** node. Its Markdown note lists the selected model files and required custom-node repositories. The EM pack must be installed for the node to load; its repository link will work after publication.
 
 The shared example has its API key field cleared. Configure your own backend credentials locally if needed, and never publish a workflow containing a secret.
 
-## The Hot Swap node
+## The Reference Panel node
 
 The node keeps all four tabs' state in the workflow. Changing tabs changes the active mode but does not erase the other tabs. **Only the selected tab runs when the graph is queued.** Ref Images, RefMods, and Mix share a References → Build scene → Prompt & review flow while retaining their different reference sources. I2V keeps its dedicated frame-and-prompt workflow.
 
@@ -119,7 +119,7 @@ The result is a new `.safetensors` RefMod under `ComfyUI/models/refmods/`, plus 
 
 ## LLM (GGUF) - Loader
 
-This is the pack's bundled, H3-compatible port of the EllipsesMark LLM configuration node—not ComfyUI's diffusion GGUF loader. EllipsesMark's original node emits `ELLIPSESMARK_LLM`, which cannot connect to Hot Swap's `H3_LLM` socket; this adapted node emits the compatible `H3_LLM` type. Connect its `llm` output to Hot Swap's `llm` input. The loader scans recursively for `.gguf` files in:
+This is the pack's bundled, H3-compatible port of the EllipsesMark LLM configuration node—not ComfyUI's diffusion GGUF loader. EllipsesMark's original node emits `ELLIPSESMARK_LLM`, which cannot connect to the panel's `H3_LLM` socket; this adapted node emits the compatible `H3_LLM` type. Connect its `llm` output to the panel's `llm` input. The loader scans recursively for `.gguf` files in:
 
 - `ComfyUI/models/llm_gguf/`
 - `ComfyUI/models/LLM/`
@@ -159,4 +159,4 @@ The model is loaded or contacted when you click Describe or Draft, or when **Aut
 
 ## License and bundled media
 
-EM Subject Hot Swap is released under the MIT License in `LICENSE`: you may use, modify, copy, publish, and redistribute it, including commercially, as long as you retain the copyright and license notices. This applies to the source code, documentation, and bundled AI-generated wardrobe images in `data/wardrobe/`; the pack author has confirmed those images may be redistributed. The vendored MiniMax H3 RefMod implementation has its own MIT notice at `h3_subject_prompt/THIRD_PARTY_HTC_LICENSE.txt`; retain that notice when redistributing the vendored code. Model files and user-added media are not included and remain subject to their own terms.
+EM H3 Reference Panel is released under the MIT License in `LICENSE`, with copyright credit to Sandpies, LoraDaddy, and SilverOxides. It is free to use, modify, copy, publish, and redistribute, including commercially, as long as you retain the copyright and license notices. This applies to the source code, documentation, and bundled AI-generated wardrobe images in `data/wardrobe/`; the pack author has confirmed those images may be redistributed. The vendored MiniMax H3 RefMod implementation has its own MIT notice at `h3_subject_prompt/THIRD_PARTY_HTC_LICENSE.txt`; retain that notice when redistributing the vendored code. Model files and user-added media are not included and remain subject to their own terms.

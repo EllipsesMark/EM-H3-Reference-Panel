@@ -105,7 +105,7 @@ Use this when the prompt needs both reusable RefMods and ordinary still pictures
 
 Use this for image-to-video prompts with an optional opening and/or ending frame. Pick the frame files in the panel. The frame selection determines the mode: no frame is text-to-video, a first frame is image-to-video, and first plus last frames constrain both ends.
 
-Write a prompt directly or use **Draft** for an editable base-guide draft. The I2V guide, prompt assembly, and validator are bundled with this pack and check duration and frame alignment before encoding. This tab uses the H3 video VAE. Queueing does not call the LLM; the bundled loader is used only when you explicitly request Draft. The `ext_idea`, `ext_summary`, and `ext_detailed_description` inputs apply to Ref Images, RefMods, and Mix, not I2V.
+Write any prompt directly or use **Draft** for an editable base-guide draft. The I2V guide, prompt assembly, and checks are bundled with this pack; checks are advisory and do not block encoding. This tab uses the H3 video VAE. Queueing does not call the LLM; the bundled loader is used only when you explicitly request Draft. The `ext_idea`, `ext_summary`, and `ext_detailed_description` inputs apply to Ref Images, RefMods, and Mix, not I2V.
 
 ## Create: make a new RefMod
 
@@ -157,7 +157,7 @@ The model is loaded or contacted when you click Describe or Draft, or when **Aut
 - **Describe cannot see a picture:** for GGUF, select a vision-capable model and matching mmproj; for HTTP, make sure the server supports vision input. In either case make sure the image is available to ComfyUI.
 - **Create reports a missing VAE:** install/select the MiniMax H3 video VAE and/or audio VAE according to the Create mode.
 - **RefMod looks are blank:** connect the H3 video VAE and allow the first decode to finish; older latent-only files need this cache bake.
-- **I2V validation fails:** confirm the EM pack's `h3_i2v/prompt_writer/` files are present, update the pack, and restart ComfyUI.
+- **I2V prompt checks:** any format or frame-alignment notes are advisory; they appear in the node report and do not block encoding.
 
 ## License and bundled media
 

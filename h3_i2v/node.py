@@ -1,6 +1,6 @@
 """One node in front of MiniMax H3 Image to Video.
 
-Connected frames select the mode. The prompt has to match those frames.
+Connected frames select the mode. Prompt checks are advisory.
 Draft uses the base guide through the local GGUF. Queue only encodes.
 """
 
@@ -85,11 +85,7 @@ class H3ImageToVideo:
             data.get("prompt"), length,
             first_frame is not None, last_frame is not None,
         )
-        if finished["issues"]:
-            raise ValueError(
-                "Prompt does not match the connected frames.\n"
-                + "\n".join(f"- {item}" for item in finished["issues"])
-            )
+
         from comfy_extras.nodes_minimax_h3 import MiniMaxH3ImageToVideo
 
         output = MiniMaxH3ImageToVideo.execute(
@@ -102,7 +98,11 @@ class H3ImageToVideo:
             f"frames: {finished['frames']}",
         ]
         report.extend(finished["notes"])
-        report.append("validation: OK")
+        if finished["issues"]:
+            report.append("prompt checks (advisory):")
+            report.extend(f"- {item}" for item in finished["issues"])
+        else:
+            report.append("prompt checks: OK")
         return (output[0], output[1], finished["prompt"], "\n".join(report))
 
 

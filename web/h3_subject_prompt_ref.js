@@ -41,6 +41,26 @@ const KEEP_STARTERS = [
   "face, bone structure, and hairstyle carry over exactly",
   "the layout, surfaces, and light are retained",
 ];
+const PICTURE_KEEP_BY_ROLE = {
+  person: {
+    fully_preserved: KEEP_STARTERS[0],
+    partially_preserved: "identity, facial features, skin tone, and hair are mostly retained, while some details may change",
+    attribute_transfer: "identity traits, facial features, skin tone, and hair are transferred to the target subject",
+    weak_reference: "only broad visual traits and the subject's overall appearance are followed",
+  },
+  place: {
+    fully_preserved: KEEP_STARTERS[3],
+    partially_preserved: "the layout, surfaces, and light are mostly retained, while some details may change",
+    attribute_transfer: "the referenced layout, surfaces, and lighting are transferred to the target place",
+    weak_reference: "only broad similarity in composition, style, or atmosphere is followed",
+  },
+  set: {
+    fully_preserved: "the clothing design, colors, and fit are retained",
+    partially_preserved: "the clothing design, colors, and fit are mostly retained, while some details may change",
+    attribute_transfer: "the referenced clothing characteristics are transferred to the target subject",
+    weak_reference: "only the broad clothing style and color palette are followed",
+  },
+};
 const OPENING_STARTERS = [
   "The target video uses a live-action, amateur handheld camera style.",
   "The target video is a live-action cinematic scene with slight camera movement.",
@@ -90,6 +110,18 @@ const AUDIO_CLAUSE = {
   reference: "timbre, rhythm, and delivery are referenced without copying the signal",
   weak_reference: "only the broad category and atmosphere are followed",
 };
+const VOICE_AUDIO_MARKERS = [
+  ["reference", "reference"],
+  ["full_copy", "fully_copy"],
+  ["partial_reference", "partially_copy"],
+  ["weak_reference", "weak_reference"],
+];
+
+function keepForRetention(marker, kind, role) {
+  if (kind === "audio") return AUDIO_CLAUSE[marker] || AUDIO_CLAUSE.reference;
+  const options = PICTURE_KEEP_BY_ROLE[role] || PICTURE_KEEP_BY_ROLE.person;
+  return options[marker] || options.fully_preserved;
+}
 const GLOSSARY = new Set([
   "the defined role of the referenced content is fully preserved",
   "the referenced content is still used, but some defined characteristics are changed or only partially retained",
@@ -157,11 +189,13 @@ const CSS = `
 }
 .h3sr-list { display:flex; flex-direction:column; gap:4px; padding-right:2px; }
 .h3sr-empty { color:#888; padding:8px; }
-.h3sr-band { display:flex; flex-direction:column; gap:4px; }
+.h3sr-root .h3sr-band { display:flex; flex-direction:column; gap:4px; border:3px solid #46b4e6; border-radius:7px; padding:6px; }
+.h3sr-root .h3sr-band:focus-within { border-color:#e7b15a; box-shadow:0 0 0 1px #e7b15a, 0 0 14px rgba(231,177,90,.2); background:rgba(231,177,90,.035); }
 .h3sr-band-label, .h3sr-band-head { display:flex; align-items:center; gap:6px; width:100%;
   background:transparent; border:0; border-bottom:1px solid #333; border-radius:0;
   color:#46b4e6; font:600 11px monospace; padding:4px 0; text-align:left; }
 .h3sr-band-head { cursor:pointer; }
+.h3sr-root .h3sr-band:focus-within > .h3sr-band-label, .h3sr-root .h3sr-band:focus-within > .h3sr-band-head { color:#e7b15a; }
 .h3sr-band-head:hover { color:#7ec8ea; }
 .h3sr-band-head .h3sr-band-meta { margin-left:auto; color:#666; font:11px sans-serif; font-weight:400; }
 .h3sr-band-body { display:flex; flex-direction:column; gap:6px; }
@@ -176,8 +210,73 @@ const CSS = `
 .h3sr-name { font-weight:650; max-width:140px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .h3sr-tag { color:#46b4e6; font:11px monospace; flex:0 0 auto; }
 .h3sr-snip { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#888; }
-.h3sr-body { display:flex; flex-direction:column; gap:5px; padding-top:6px; }
+.h3sr-body { display:flex; flex-direction:column; gap:8px; padding-top:8px; }
+.h3sr-ref-group { display:flex; flex-direction:column; gap:6px; min-width:0; padding:7px;
+  border:1px solid #383d40; border-radius:5px; background:#222425; }
+.h3sr-ref-group-title { color:#d3dadd; font:600 11px/1.4 sans-serif; letter-spacing:.02em; }
+.h3sr-voice-audio { padding:4px 0 0; border:0; border-top:1px solid #383d40; border-radius:0; background:transparent; }
+.h3sr-meta-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+.h3sr-meta-field { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.h3sr-meta-field input, .h3sr-meta-field select { width:100%; min-width:0; }
+.h3sr-reference-guidance { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; }
+.h3sr-reference-guidance .h3sr-sec { min-width:0; }
+.h3sr-subject-grid { display:grid; grid-template-columns:220px minmax(0, 1fr); gap:8px; align-items:start; }
+.h3sr-subject-details { display:flex; flex-direction:column; gap:8px; min-width:0; }
+.h3sr-description-group { gap:8px; }
+.h3sr-image-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px; min-width:0; }
+.h3sr-image-use { display:flex; align-items:flex-end; gap:5px; min-width:0; flex:1 1 100%; }
+.h3sr-image-use .h3sr-meta-field { gap:1px; }
+.h3sr-image-use .h3sr-lbl { margin-top:0; font-size:9px; }
+.h3sr-image-use .h3sr-meta-field:first-child { flex:1 1 auto; min-width:0; }
+.h3sr-image-use .h3sr-meta-field:last-child { flex:0 0 46px; }
+.h3sr-image-use .h3sr-meta-field:last-child input { width:100%; }
+
+.h3sr-clause-controls { display:flex; flex-direction:column; gap:5px; }
+.h3sr-clause-controls textarea, .h3sr-clause-controls select { width:100%; min-width:0; }
+.h3sr-wardrobe-controls { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:6px; align-items:center; }
+.h3sr-meta-field > .h3sr-grow, .h3sr-clause-controls > .h3sr-grow { flex:0 0 auto; }
+.h3sr-wardrobe-backdrop { position:fixed; inset:0; z-index:10000; background:rgba(0,0,0,.38); }
+.h3sr-wardrobe-create { position:fixed; z-index:10001; left:50%; top:50%; transform:translate(-50%, -50%);
+  display:flex; flex-direction:column; width:min(560px, calc(100vw - 16px)); max-height:calc(100vh - 16px);
+  overflow:auto; background:#1a1a1a; color:#ddd; border:1px solid #555; border-radius:8px;
+  box-shadow:0 10px 28px rgba(0,0,0,.6); font:12px/1.3 sans-serif; }
+.h3sr-wardrobe-create-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-bottom:1px solid #333; }
+.h3sr-wardrobe-create-body { display:flex; flex-direction:column; gap:7px; padding:10px; }
+.h3sr-wardrobe-drop { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px;
+  min-height:150px; padding:10px; border:1px dashed #555; border-radius:6px; background:#141414; color:#888; }
+.h3sr-wardrobe-drop.drag { border-color:#e7b15a; background:#2a2418; color:#e7b15a; }
+.h3sr-wardrobe-drop.has { border-style:solid; border-color:#46b4e6; }
+.h3sr-wardrobe-drop img { max-width:100%; max-height:200px; object-fit:contain; border-radius:4px; background:#111; }
+.h3sr-wardrobe-drop-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; }
+.h3sr-wardrobe-create input[type=text], .h3sr-wardrobe-create textarea { width:100%; background:#1d1d1d; border:1px solid #444;
+  border-radius:4px; color:#ddd; font:12px monospace; padding:5px 7px; }
+.h3sr-wardrobe-create textarea { resize:vertical; min-height:80px; }
+.h3sr-wardrobe-create input:focus, .h3sr-wardrobe-create textarea:focus { border-color:#46b4e6; outline:none; }
+.h3sr-wardrobe-label { color:#46b4e6; font:600 11px monospace; }
+.h3sr-wardrobe-hint { color:#888; font:11px sans-serif; text-align:center; }
+.h3sr-wardrobe-drop img[hidden], .h3sr-wardrobe-hint[hidden], .h3sr-wardrobe-create [hidden] { display:none; }
+.h3sr-ref-group textarea { width:100%; }
+
+@media (max-width: 560px) {
+  .h3sr-meta-grid, .h3sr-reference-guidance, .h3sr-wardrobe-controls, .h3sr-subject-grid { grid-template-columns:1fr; }
+}
 .h3sr-line { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.h3sr-draft-layout { gap:9px; }
+.h3sr-draft-look { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:9px; }
+.h3sr-draft-field { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.h3sr-draft-field select { width:100%; }
+.h3sr-draft-idea, .h3sr-draft-motion { display:flex; flex-direction:column; gap:4px; }
+.h3sr-draft-tools { display:flex; flex-direction:column; align-items:flex-start; gap:6px;
+  padding-top:7px; border-top:1px solid #343a3d; }
+.h3sr-draft-controls { display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
+.h3sr-draft-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.h3sr-draft-actions .h3sr-auto-draft { margin:0; }
+.h3sr-btn.h3sr-draft-primary { min-width:76px; min-height:28px; padding:5px 14px;
+  background:#21495c; border-color:#46b4e6; color:#e8f8ff; font-size:12px; font-weight:700;
+  box-shadow:0 0 0 1px rgba(70,180,230,.16), 0 2px 8px rgba(0,0,0,.28); }
+.h3sr-btn.h3sr-draft-primary:hover { background:#2a6078; border-color:#7ed3f5; color:#fff;
+  box-shadow:0 0 0 1px rgba(70,180,230,.32), 0 3px 12px rgba(0,0,0,.35); }
+@media (max-width: 480px) { .h3sr-draft-look { grid-template-columns:1fr; } }
 .h3sr-line input[type=text], .h3sr-line select, .h3sr-root select, .h3sr-root textarea {
   background:#1d1d1d; border:1px solid #444; border-radius:4px; color:#ddd;
   font:13px monospace; padding:4px 6px; }
@@ -201,8 +300,19 @@ const CSS = `
 .h3sr-mitem:hover { background:#333; }
 .h3sr-mname { flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:pointer; }
 .h3sr-mhdr { color:#888; padding:2px 6px 4px; }
-.h3sr-thumb { width:168px; height:220px; object-fit:contain; border-radius:4px; background:#111; flex:0 0 auto; }
-.h3sr-choose { flex:1 1 160px; min-width:0; text-align:left; overflow:hidden; text-overflow:ellipsis; }
+.h3sr-image-line { display:flex; align-items:flex-start; gap:8px; min-width:0; }
+.h3sr-image-media { display:flex; flex-direction:column; gap:4px; width:180px; flex:0 0 180px; }
+.h3sr-image-media.drag { outline:1px solid #46b4e6; outline-offset:2px; }
+.h3sr-thumb { display:block; width:180px; height:236px; object-fit:contain; border-radius:4px; background:#111; flex:0 0 auto; cursor:pointer; }
+.h3sr-thumb:focus-visible { outline:2px solid #46b4e6; outline-offset:2px; }
+.h3sr-image-name { width:100%; color:#888; font:10px/1.3 sans-serif; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.h3sr-image-drop { display:flex; align-items:center; justify-content:center; width:180px; height:236px; padding:12px;
+  border:1px dashed #555; border-radius:4px; background:#141414; color:#aaa; font:12px/1.5 sans-serif;
+  text-align:center; white-space:pre-line; cursor:pointer; }
+.h3sr-image-drop:hover, .h3sr-image-drop:focus { border-color:#46b4e6; color:#fff; outline:none; background:#1d2a30; }
+.h3sr-image-actions { display:flex; flex-direction:row; align-items:flex-start; gap:6px; min-width:0; }
+.h3sr-image-actions .h3sr-btn { flex:0 0 auto; }
+
 .h3sr-picker { position:fixed; z-index:10001; display:flex; flex-direction:column; width:min(920px, calc(100vw - 16px));
   height:min(640px, calc(100vh - 16px)); background:#1a1a1a; color:#ddd; border:1px solid #555;
   border-radius:8px; box-shadow:0 10px 28px rgba(0,0,0,.6); overflow:hidden; font:12px/1.3 sans-serif; }
@@ -264,11 +374,13 @@ const CSS = `
 `;
 
 function ensureStyle() {
-  if (document.getElementById("h3sr-style")) return;
-  const s = document.createElement("style");
-  s.id = "h3sr-style";
-  s.textContent = CSS;
-  document.head.appendChild(s);
+  let s = document.getElementById("h3sr-style");
+  if (!s) {
+    s = document.createElement("style");
+    s.id = "h3sr-style";
+    document.head.appendChild(s);
+  }
+  if (s.textContent !== CSS) s.textContent = CSS;
 }
 
 function el(tag, cls, text) {
@@ -362,7 +474,7 @@ function newSubject() {
 }
 
 function defaultUi() {
-  return { promptOpen: false };
+  return { promptOpen: false, draftOpen: true };
 }
 
 function defaultState() {
@@ -390,6 +502,7 @@ function defaultState() {
 function ensureUi(state) {
   if (!state.ui || typeof state.ui !== "object") state.ui = defaultUi();
   if (typeof state.ui.promptOpen !== "boolean") state.ui.promptOpen = false;
+  if (typeof state.ui.draftOpen !== "boolean") state.ui.draftOpen = true;
   return state.ui;
 }
 
@@ -400,6 +513,43 @@ function markersFor(kind) {
 function roleOf(row) {
   if (row && (row.role === "place" || row.role === "set")) return row.role;
   return "person";
+}
+
+function draftSubjectSignature(state) {
+  const text = (value, fallback = "") => String(value || fallback).trim();
+  const number = (value) => {
+    const parsed = Number(value || 0);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  return JSON.stringify({
+    version: 1,
+    mode: "stills",
+    subject_reinforced: state.subject_reinforced == null ? true : !!state.subject_reinforced,
+    rows: (Array.isArray(state.subjects) ? state.subjects : []).map((raw) => {
+      const row = raw && typeof raw === "object" ? raw : {};
+      return {
+        enabled: row.enabled !== false,
+        kind: text(row.kind, "picture").toLowerCase(),
+        role: roleOf(row),
+        name: text(row.name),
+        who: text(row.who),
+        keep: text(row.keep),
+        wardrobe: text(row.wardrobe),
+        wears: text(row.wears),
+        setId: text(row.setId),
+        marker: text(row.marker, "fully_preserved"),
+        shots: text(row.shots, "1"),
+        image: text(row.image),
+        audio: !!row.audio,
+        audio_marker: text(row.audio_marker, "reference"),
+        audio_keep: text(row.audio_keep),
+        audio_file: text(row.audio_file),
+        video_file: text(row.video_file),
+        audio_start: number(row.audio_start),
+        audio_end: number(row.audio_end),
+      };
+    }),
+  });
 }
 
 function pieceText(desc) {
@@ -613,6 +763,7 @@ function openImagePicker(anchor, current, onPick) {
     popup.remove();
     document.removeEventListener("pointerdown", onDoc, true);
     document.removeEventListener("keydown", onKey, true);
+    window.removeEventListener("paste", onPaste, true);
   }
   function onDoc(e) {
     if (popup.contains(e.target) || anchor.contains(e.target)) return;
@@ -627,14 +778,11 @@ function openImagePicker(anchor, current, onPick) {
     renderPane();
     renderSidebar();
   });
-  uploadBtn.addEventListener("click", () => upload.click());
-  upload.addEventListener("change", async () => {
-    const picked = upload.files && upload.files[0];
-    upload.value = "";
+  async function uploadPickedImage(picked) {
     if (!picked) return;
     const dest = active === "__all" ? "" : active;
     const body = new FormData();
-    body.append("image", picked);
+    body.append("image", picked, picked.name || "pasted-image.png");
     body.append("overwrite", "true");
     body.append("type", "input");
     if (dest) body.append("subfolder", dest);
@@ -649,6 +797,25 @@ function openImagePicker(anchor, current, onPick) {
     } catch (e) {
       window.alert("Couldn't upload that image.");
     }
+  }
+  function onPaste(e) {
+    if (!popup.isConnected) return;
+    const data = e.clipboardData;
+    const files = Array.from(data?.files || []);
+    const directFile = files.find((file) => /^image\//i.test(file.type || "") || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name || ""));
+    const items = Array.from(data?.items || []);
+    const item = items.find((entry) => entry.type && /^image\//i.test(entry.type));
+    const file = directFile || item?.getAsFile?.();
+    if (!file) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    uploadPickedImage(file);
+  }
+  uploadBtn.addEventListener("click", () => upload.click());
+  upload.addEventListener("change", () => {
+    const picked = upload.files && upload.files[0];
+    upload.value = "";
+    uploadPickedImage(picked);
   });
 
   document.body.appendChild(popup);
@@ -658,6 +825,7 @@ function openImagePicker(anchor, current, onPick) {
   popup.style.transform = "translate(-50%, -50%)";
   document.addEventListener("pointerdown", onDoc, true);
   document.addEventListener("keydown", onKey, true);
+  window.addEventListener("paste", onPaste, true);
   render();
   refreshImages().then(() => { if (popup.isConnected) render(); });
   search.focus();
@@ -1043,10 +1211,24 @@ function setup(node, opts = null) {
     node.properties.h3sr_prompt_open = !!state.ui.promptOpen;
   }
 
+  let draftStaleHint = null;
+  let draftCandidateSignature = "";
+  function paintDraftStale() {
+    if (!draftStaleHint) return;
+    const baseline = draftCandidateSignature || state.draft_subject_signature;
+    const stale = typeof baseline === "string" && baseline !== ""
+      && baseline !== draftSubjectSignature(state);
+    draftStaleHint.style.display = stale ? "" : "none";
+    draftStaleHint.textContent = state.auto_draft
+      ? "Subject cards changed since this draft. Auto-draft will refresh it on queue."
+      : "Subjects changed since this draft. Queue uses the existing prompt; Draft to refresh it.";
+  }
+
   const write = () => {
     // Closed cards are what get saved. Prompt open/closed does persist.
     ensureUi(state);
     persistChrome();
+    paintDraftStale();
     const raw = JSON.stringify(state, (key, value) => key === "expanded" ? false : value);
     stateWidget.value = raw;
     if (stateWidget.inputEl) stateWidget.inputEl.value = raw;
@@ -1111,6 +1293,8 @@ function setup(node, opts = null) {
   addBtn.title = "Add a subject row";
   const savedBtn = el("button", "h3sr-btn", "Saved ▾");
   savedBtn.title = "Save, edit, or drop a stored subject";
+  const scenesBtn = el("button", "h3sr-btn", "Saved Scenes ▾");
+  scenesBtn.title = "Save or insert a scene. The character cards stay as they are.";
   const hint = el("span", "h3sr-hint", "Checked pictures load in order");
   function setHint(text, alert) {
     const full = String(text || "").replace(/\s+/g, " ").trim();
@@ -1121,7 +1305,8 @@ function setup(node, opts = null) {
   }
   stop(addBtn);
   stop(savedBtn);
-  bar.append(title, addBtn, savedBtn, hint);
+  stop(scenesBtn);
+  bar.append(title, addBtn, savedBtn, hint, scenesBtn);
 
   const refsBand = el("div", "h3sr-band");
   refsBand.dataset.stage = "references";
@@ -1129,6 +1314,7 @@ function setup(node, opts = null) {
   const list = el("div", "h3sr-list");
   refsBand.appendChild(list);
   const mapLine = el("div", "h3sr-map", "");
+  refsBand.appendChild(mapLine);
 
   function field(label, child) {
     const wrap = el("div", "h3sr-sec");
@@ -1168,8 +1354,8 @@ function setup(node, opts = null) {
     schedule();
   });
 
-  const draftWrap = el("div", "h3sr-sec");
-  const styleShotLine = el("div", "h3sr-line");
+  const draftWrap = el("div", "h3sr-sec h3sr-draft-layout");
+  const styleShotLine = el("div", "h3sr-draft-look");
   const styleSel = document.createElement("select");
   styleSel.title = "Draft input: opening style phrase + look bias";
   for (const [value, label] of STYLES) {
@@ -1188,13 +1374,14 @@ function setup(node, opts = null) {
   shotSel.value = SHOTS.includes(state.shot_size) ? state.shot_size : "medium close-up";
   stop(styleSel);
   stop(shotSel);
-  styleShotLine.append(
-    el("span", "h3sr-lbl", "style"), styleSel,
-    el("span", "h3sr-lbl", "shot"), shotSel,
-  );
-  const ideaBar = el("div", "h3sr-line");
-  const ideaActs = el("div", "h3sr-line");
-  ideaActs.style.marginLeft = "auto";
+  const styleField = el("label", "h3sr-draft-field");
+  styleField.append(el("span", "h3sr-lbl", "Look"), styleSel);
+  const shotField = el("label", "h3sr-draft-field");
+  shotField.append(el("span", "h3sr-lbl", "First shot"), shotSel);
+  styleShotLine.append(styleField, shotField);
+
+  const ideaWrap = el("div", "h3sr-draft-idea");
+  ideaWrap.appendChild(el("div", "h3sr-lbl", "Scene idea"));
   const autoDraftLabel = el("label", "h3sr-auto-draft");
   const autoDraftInput = document.createElement("input");
   autoDraftInput.type = "checkbox";
@@ -1208,15 +1395,15 @@ function setup(node, opts = null) {
   });
   autoDraftLabel.append(autoDraftInput, document.createTextNode("Auto-draft on queue"));
   autoDraftLabel.style.display = host ? "inline-flex" : "none";
-  const draftBtn = el("button", "h3sr-btn", "Draft");
+  const draftBtn = el("button", "h3sr-btn h3sr-draft-primary", "Draft");
   draftBtn.title = "Write the summary, the opening, and the shots from the draft.";
   stop(draftBtn);
-  const scenesBtn = el("button", "h3sr-btn", "Scenes ▾");
-  scenesBtn.title = "Save or insert a scene. The character cards stay as they are.";
-  stop(scenesBtn);
+  const passGroup = el("div", "h3sr-draft-controls");
+  passGroup.appendChild(el("span", "h3sr-lbl", "Draft approach"));
+  const passButtons = el("div", "h3sr-line");
   for (const [key, label, title] of [
-    ["close", "Close", "Stay close to the typed draft. Do not add events."],
-    ["develop", "Develop", "Walk the typed draft across the whole clip."],
+    ["close", "Rewrite prompt", "Rewrite the prompt while staying close to the typed scene. Do not add events."],
+    ["develop", "Enhance prompt", "Enhance the prompt by developing the scene across the whole clip."],
   ]) {
     const button = el("button", "h3sr-btn" + (state.pass === key ? " on" : ""), label);
     button.dataset.pass = key;
@@ -1224,15 +1411,19 @@ function setup(node, opts = null) {
     stop(button);
     button.addEventListener("click", () => {
       state.pass = key;
-      ideaActs.querySelectorAll("[data-pass]").forEach((item) => {
+      passButtons.querySelectorAll("[data-pass]").forEach((item) => {
         item.classList.toggle("on", item.dataset.pass === key);
       });
       write();
     });
-    ideaActs.appendChild(button);
+    passButtons.appendChild(button);
   }
-  ideaActs.append(autoDraftLabel, draftBtn, scenesBtn);
-  ideaBar.append(el("span", "h3sr-mini", "idea"), ideaActs);
+  passGroup.appendChild(passButtons);
+  const draftLaunchRow = el("div", "h3sr-draft-actions");
+  draftLaunchRow.append(draftBtn, autoDraftLabel);
+  const draftTools = el("div", "h3sr-draft-tools");
+  draftTools.append(passGroup, draftLaunchRow);
+
   const ideaBox = document.createElement("textarea");
   ideaBox.rows = 3;
   ideaBox.placeholder = "the action, who does what, and a cut if there is one";
@@ -1245,12 +1436,30 @@ function setup(node, opts = null) {
   });
   const ideaExternalStatus = el("div", "h3sr-external-text");
   ideaExternalStatus.append(el("span", "h3sr-external-dot"), el("strong", null, "Idea Input Connected"), el("span", "h3sr-external-note", ""));
+  ideaWrap.append(ideaBox, ideaExternalStatus);
   scenesBtn.addEventListener("click", () => openSceneMenu());
   const draftBand = el("div", "h3sr-band");
   draftBand.dataset.stage = "draft";
-  draftBand.appendChild(el("div", "h3sr-band-label", "02 · Build scene"));
-  draftWrap.append(styleShotLine, ideaBar, ideaBox, ideaExternalStatus);
-  draftBand.appendChild(draftWrap);
+  const draftHead = el("button", "h3sr-band-head", "");
+  stop(draftHead);
+  const draftMeta = el("span", "h3sr-band-meta", "style · idea · motion");
+  const draftBody = el("div", "h3sr-band-body");
+  draftWrap.append(styleShotLine, ideaWrap);
+  draftBody.appendChild(draftWrap);
+  draftBand.append(draftHead, draftBody);
+  function paintDraftHead() {
+    const open = !!ensureUi(state).draftOpen;
+    draftHead.textContent = "";
+    draftHead.append(document.createTextNode((open ? "▾ " : "▸ ") + "02 · Build scene"), draftMeta);
+    draftHead.setAttribute("aria-expanded", String(open));
+    draftBody.style.display = open ? "" : "none";
+  }
+  draftHead.addEventListener("click", () => {
+    ensureUi(state).draftOpen = !state.ui.draftOpen;
+    paintDraftHead();
+    write();
+  });
+  paintDraftHead();
   const motionRow = el("div", "h3sr-line");
   for (const [key, label, title] of [
     ["weight", "Weight", "The lead motion shows its start, its carry, and its landing."],
@@ -1269,20 +1478,48 @@ function setup(node, opts = null) {
     });
     motionRow.appendChild(button);
   }
-  draftWrap.appendChild(motionRow);
+  const motionGroup = el("div", "h3sr-draft-motion");
+  motionGroup.append(el("div", "h3sr-lbl", "Motion guidance"), motionRow);
+  draftWrap.append(motionGroup, draftTools);
   const summaryWrap = field("summary:", taskSel);
   const summaryBox = area("summary", 3, "the woman sits on the sofa and looks at the camera");
   const summaryExternalStatus = el("div", "h3sr-external-text");
   summaryExternalStatus.append(el("span", "h3sr-external-dot"), el("strong", null, "Summary Input Connected"), el("span", "h3sr-external-note", "ext_summary replaces this text for each queue run."));
   summaryWrap.append(summaryBox, summaryExternalStatus);
-  const openingWrap = clausePicker(state, "opening", "opening, before [Shot 1]", OPENING_STARTERS, "one or two sentences of style and light", "openings");
-  const openingBox = openingWrap.querySelector("textarea");
+  const openingWrap = el("div", "h3sr-sec");
+  const openingHead = el("div", "h3sr-line");
+  openingHead.appendChild(el("span", "h3sr-lbl", "opening, before [Shot 1]"));
+  const openPick = document.createElement("select");
+  const openingBlank = el("option", null, "openings");
+  openingBlank.value = "";
+  openPick.appendChild(openingBlank);
+  for (const line of OPENING_STARTERS) {
+    const option = el("option", null, line);
+    option.value = line;
+    openPick.appendChild(option);
+  }
+  openPick.title = "Choose an opening starter";
+  stop(openPick);
+  const openingBox = area("opening", 2, "one or two sentences of style and light");
+  openingBox.addEventListener("input", () => { openPick.value = ""; });
+  openPick.addEventListener("change", () => {
+    if (!openPick.value) return;
+    state.opening = openPick.value;
+    openingBox.value = state.opening;
+    openPick.value = "";
+    write();
+    schedule();
+  });
+  openingHead.appendChild(openPick);
+  openingWrap.append(openingHead, openingBox);
   styleSel.addEventListener("change", () => {
     state.style_mode = styleSel.value;
     const phrase = STYLE_OPENINGS[state.style_mode] || STYLE_OPENINGS.cinematic;
     state.opening = "The target video is " + phrase + ".";
-    if (openingBox) openingBox.value = state.opening;
+    openingBox.value = state.opening;
+    openPick.value = "";
     write();
+    schedule();
   });
   shotSel.addEventListener("change", () => {
     state.shot_size = shotSel.value;
@@ -1345,10 +1582,17 @@ function setup(node, opts = null) {
   stop(acceptBtn);
   stop(discardBtn);
   draftActs.append(acceptBtn, discardBtn);
-  draftWrap.append(draftView, draftActs);
+  draftStaleHint = el("div", "h3sr-mini", "");
+  draftStaleHint.style.color = "#e7b15a";
+  draftStaleHint.style.whiteSpace = "normal";
+  draftStaleHint.style.marginTop = "4px";
+  draftWrap.append(draftView, draftActs, draftStaleHint);
+  paintDraftStale();
   let draftResult = null;
   function closeDraft() {
     draftResult = null;
+    draftCandidateSignature = "";
+    paintDraftStale();
     draftView.style.display = "none";
     draftActs.style.display = "none";
     draftView.classList.remove("draft-ready");
@@ -1376,6 +1620,7 @@ function setup(node, opts = null) {
   discardBtn.addEventListener("click", closeDraft);
   acceptBtn.addEventListener("click", () => {
     if (!draftResult || !draftResult.detailed) return;
+    state.draft_subject_signature = draftCandidateSignature || draftSubjectSignature(state);
     putBox("summary", draftResult.summary || "");
     putBox("opening", draftResult.opening || "");
     putBox("detailed", draftResult.detailed || "");
@@ -1397,11 +1642,14 @@ function setup(node, opts = null) {
   const previewBar = el("div", "h3sr-line");
   const previewBtn = el("button", "h3sr-btn", "Preview");
   const copyBtn = el("button", "h3sr-btn", "Copy");
+  const clearAllBtn = el("button", "h3sr-btn", "Clear all");
+  clearAllBtn.title = "Clear the five prompt fields. Connected external inputs remain active.";
   stop(previewBtn);
   stop(copyBtn);
+  stop(clearAllBtn);
   const previewBox = el("pre", "h3sr-preview", "");
   previewBox.style.display = "none";
-  previewBar.append(previewBtn, copyBtn);
+  previewBar.append(previewBtn, copyBtn, clearAllBtn);
   previewBtn.addEventListener("click", () => {
     const open = previewBox.style.display === "none";
     previewBox.style.display = open ? "" : "none";
@@ -1411,6 +1659,15 @@ function setup(node, opts = null) {
     navigator.clipboard?.writeText(preview.prompt || "");
     copyBtn.textContent = "Copied";
     setTimeout(() => { copyBtn.textContent = "Copy"; }, 900);
+  });
+  clearAllBtn.addEventListener("click", () => {
+    for (const key of ["summary", "opening", "detailed", "soundscape", "music"]) {
+      state[key] = "";
+      const box = root.querySelector(`textarea[data-key="${key}"]`);
+      if (box) box.value = "";
+    }
+    openPick.value = "";
+    commit();
   });
 
   const promptBand = el("div", "h3sr-band");
@@ -1449,23 +1706,12 @@ function setup(node, opts = null) {
   persistChrome();
   promptBand.append(promptHead, promptBody);
 
-  root.append(bar, refsBand, mapLine, draftBand, promptBand);
+  root.append(bar, refsBand, draftBand, promptBand);
 
   function activeRow() {
     return state.subjects.find((row) => row.id === state.active) || state.subjects.find((row) => row.expanded) || state.subjects[0];
   }
 
-  function outfits() {
-    const seen = new Set();
-    const all = [];
-    for (const line of [...STARTER_OUTFITS, ...state.wardrobes]) {
-      const text = String(line || "").trim();
-      if (!text || seen.has(text)) continue;
-      seen.add(text);
-      all.push(text);
-    }
-    return all;
-  }
 
   function applyPreview() {
     const byIndex = new Map((preview.lines || []).map((line) => [line.index, line]));
@@ -1535,7 +1781,7 @@ function setup(node, opts = null) {
   function applySet(person, item) {
     const pieces = pieceText(item.desc) || item.name || "the clothing set";
     person.wardrobe = "";
-    let set = state.subjects.find((row) => row.role === "set" && row.wears === person.id && row.setId === item.id);
+    let set = state.subjects.find((row) => row.role === "set" && row.wears === person.id);
     if (!set) {
       set = newSubject();
       set.expanded = false;
@@ -1556,6 +1802,207 @@ function setup(node, opts = null) {
     set.marker = "fully_preserved";
   }
 
+  function openNewClothing(anchor, person) {
+    const backdrop = el("div", "h3sr-wardrobe-backdrop");
+    const popup = el("div", "h3sr-wardrobe-create");
+    stop(popup);
+    const head = el("div", "h3sr-wardrobe-create-head");
+    head.append(el("span", "h3sr-title", "New clothing set"));
+    const closeBtn = el("button", "h3sr-btn", "Close");
+    stop(closeBtn);
+    head.appendChild(closeBtn);
+
+    let photoPath = "";
+    let pendingFile = null;
+    let previewUrl = "";
+    let pasteHook = null;
+    const zone = el("div", "h3sr-wardrobe-drop");
+    zone.tabIndex = 0;
+    stop(zone);
+    const zoneHint = el("div", "h3sr-wardrobe-hint", "Paste (Ctrl+V), drop, or browse a photo");
+    const zoneImg = document.createElement("img");
+    zoneImg.alt = "";
+    zoneImg.hidden = true;
+    const zoneMeta = el("div", "h3sr-wardrobe-hint", "");
+    zoneMeta.hidden = true;
+    const actions = el("div", "h3sr-wardrobe-drop-actions");
+    const browseBtn = el("button", "h3sr-btn", "Browse file…");
+    const inputBtn = el("button", "h3sr-btn", "From input…");
+    const clearBtn = el("button", "h3sr-btn", "Clear");
+    const fileInput = document.createElement("input");
+    fileInput.type = "file";
+    fileInput.accept = "image/png,image/jpeg,image/webp,image/gif,image/bmp,.png,.jpg,.jpeg,.webp,.gif,.bmp";
+    fileInput.hidden = true;
+    stop(browseBtn);
+    stop(inputBtn);
+    stop(clearBtn);
+    actions.append(browseBtn, inputBtn, clearBtn, fileInput);
+    zone.append(zoneHint, zoneImg, zoneMeta, actions);
+
+    const nameIn = document.createElement("input");
+    nameIn.type = "text";
+    nameIn.placeholder = "Set name";
+    stop(nameIn);
+    const descIn = document.createElement("textarea");
+    descIn.rows = 4;
+    descIn.placeholder = "Full outfit description";
+    stop(descIn);
+    const saveBtn = el("button", "h3sr-btn", "Save to catalogue");
+    stop(saveBtn);
+
+    function dismiss() {
+      if (pasteHook) document.removeEventListener("paste", pasteHook, true);
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      backdrop.remove();
+      popup.remove();
+      document.removeEventListener("keydown", onKey, true);
+    }
+    function onKey(e) {
+      if (e.key === "Escape") dismiss();
+    }
+    function stemFromName(name) {
+      return String(name || "").replace(/^.*[\\/]/, "").replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+    }
+    function showPreview(fileOrUrl, label) {
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+        previewUrl = "";
+      }
+      zoneHint.hidden = true;
+      zoneImg.hidden = false;
+      zoneMeta.hidden = false;
+      zoneMeta.textContent = label || "";
+      zone.classList.add("has");
+      zone.classList.remove("drag");
+      if (typeof fileOrUrl === "string") zoneImg.src = fileOrUrl;
+      else {
+        previewUrl = URL.createObjectURL(fileOrUrl);
+        zoneImg.src = previewUrl;
+      }
+    }
+    function clearPhoto() {
+      pendingFile = null;
+      photoPath = "";
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+        previewUrl = "";
+      }
+      zoneImg.removeAttribute("src");
+      zoneImg.hidden = true;
+      zoneMeta.hidden = true;
+      zoneMeta.textContent = "";
+      zoneHint.hidden = false;
+      zone.classList.remove("has", "drag");
+    }
+    function acceptFile(file) {
+      const type = String(file && file.type || "");
+      const fname = String(file && file.name || "");
+      if (!file || !(type.startsWith("image/") || !type || /\.(png|jpe?g|webp|gif|bmp)$/i.test(fname))) {
+        window.alert("That isn't an image.");
+        return;
+      }
+      pendingFile = file;
+      photoPath = "";
+      showPreview(file, file.name || "Pasted image");
+      if (!nameIn.value.trim()) nameIn.value = stemFromName(file.name);
+    }
+    function acceptInputPath(path) {
+      pendingFile = null;
+      photoPath = path;
+      const parts = String(path || "").replace(/\\/g, "/").split("/");
+      const filename = parts.pop();
+      const subfolder = parts.join("/");
+      const qs = new URLSearchParams({ filename, type: "input" });
+      if (subfolder) qs.set("subfolder", subfolder);
+      showPreview(`/view?${qs}`, path);
+      if (!nameIn.value.trim()) nameIn.value = stemFromName(filename);
+    }
+
+    closeBtn.addEventListener("click", dismiss);
+    backdrop.addEventListener("pointerdown", dismiss);
+    browseBtn.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files && fileInput.files[0];
+      fileInput.value = "";
+      if (file) acceptFile(file);
+    });
+    inputBtn.addEventListener("click", () => {
+      openImagePicker(inputBtn, photoPath, (item) => acceptInputPath(item.path || item.name));
+    });
+    clearBtn.addEventListener("click", clearPhoto);
+    zone.addEventListener("dragenter", (e) => { e.preventDefault(); zone.classList.add("drag"); });
+    zone.addEventListener("dragover", (e) => { e.preventDefault(); zone.classList.add("drag"); });
+    zone.addEventListener("dragleave", (e) => {
+      if (!zone.contains(e.relatedTarget)) zone.classList.remove("drag");
+    });
+    zone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) acceptFile(file);
+    });
+    function acceptPaste(e) {
+      if (!popup.isConnected || (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA"))) return;
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items) return;
+      for (const item of items) {
+        if (item.type && item.type.startsWith("image/")) {
+          e.preventDefault();
+          const file = item.getAsFile();
+          if (file) acceptFile(file);
+          return;
+        }
+      }
+    }
+    pasteHook = acceptPaste;
+    document.addEventListener("paste", pasteHook, true);
+
+
+    saveBtn.addEventListener("click", async () => {
+      if (!pendingFile && !photoPath) { window.alert("Choose or paste a clothing photo first."); return; }
+      saveBtn.disabled = true;
+      try {
+        let result;
+        if (pendingFile) {
+          const form = new FormData();
+          form.append("photo", pendingFile, pendingFile.name || "paste.png");
+          form.append("name", nameIn.value);
+          form.append("desc", descIn.value);
+          form.append("cat", "custom");
+          const response = await api.fetchApi("/h3subjecthybrid/wardrobe/upload", { method: "POST", body: form });
+          result = await response.json();
+          if (!response.ok || result.error) throw new Error(result.error || "Upload failed");
+        } else {
+          const response = await api.fetchApi("/h3subjecthybrid/wardrobe/add", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ photo_path: photoPath, name: nameIn.value, desc: descIn.value, cat: "custom" }),
+          });
+          result = await response.json();
+          if (!response.ok || result.error) throw new Error(result.error || "Add failed");
+        }
+        wardrobeCache = null;
+        dismiss();
+        openWardrobe(anchor, person);
+      } catch (e) {
+        window.alert(e.message || "Could not add clothing.");
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    const body = el("div", "h3sr-wardrobe-create-body");
+    body.append(
+      el("div", "h3sr-wardrobe-label", "Photo"), zone,
+      el("div", "h3sr-wardrobe-label", "Name"), nameIn,
+      el("div", "h3sr-wardrobe-label", "Description"), descIn,
+      saveBtn,
+    );
+    popup.append(head, body);
+    document.body.append(backdrop, popup);
+    document.addEventListener("keydown", onKey, true);
+    zone.focus();
+  }
+
   function openWardrobe(anchor, person) {
     document.querySelectorAll(".h3sr-picker").forEach((node) => node.remove());
     const popup = el("div", "h3sr-picker");
@@ -1566,6 +2013,14 @@ function setup(node, opts = null) {
       if (scroller) scroller.scrollTop += e.deltaY;
       e.preventDefault();
     }, { passive: false });
+    const createRow = el("div", "h3sr-pick-search");
+    const createButton = el("button", "h3sr-btn", "New clothing");
+    stop(createButton);
+    createButton.addEventListener("click", () => {
+      close();
+      openNewClothing(anchor, person);
+    });
+    createRow.appendChild(createButton);
     const searchRow = el("div", "h3sr-pick-search");
     const search = document.createElement("input");
     search.type = "text";
@@ -1580,7 +2035,7 @@ function setup(node, opts = null) {
     const footText = el("span", null, "Loading clothing sets…");
     footText.style.flex = "1";
     foot.appendChild(footText);
-    popup.append(searchRow, split, foot);
+    popup.append(createRow, searchRow, split, foot);
     let active = "__all";
     let query = "";
     let categories = [];
@@ -1671,14 +2126,14 @@ function setup(node, opts = null) {
 
   function clothingSection(row, snipEl) {
     if (roleOf(row) !== "person" || (row.kind || "picture") !== "picture") return null;
-    const wrap = el("div", "h3sr-sec");
-    wrap.appendChild(el("div", "h3sr-lbl", "outfit"));
+    const wrap = el("div", "h3sr-ref-group");
+    wrap.appendChild(el("div", "h3sr-ref-group-title", "Outfit"));
     const tied = tiedSets(row.id);
     if (tied.length) {
       const setLine = el("div", "h3sr-line");
       setLine.appendChild(el("span", "h3sr-tag", tied[0].name || tied[0].who || "set"));
       const change = el("button", "h3sr-btn", "Change outfit");
-      change.title = "Pick another clothing set for this character";
+      change.title = "Replace the current clothing set for this character";
       stop(change);
       change.addEventListener("click", () => openWardrobe(change, row));
       const clear = el("button", "h3sr-btn", "Clear clothing");
@@ -1693,47 +2148,20 @@ function setup(node, opts = null) {
       wrap.appendChild(setLine);
       return wrap;
     }
-    const line = el("div", "h3sr-line");
+    const line = el("div", "h3sr-wardrobe-controls");
     const who = row.name || row.who || "subject";
     const wear = document.createElement("input");
     wear.type = "text";
     wear.className = "h3sr-grow";
-    wear.placeholder = "a red bra";
+    wear.placeholder = "clothing description";
     wear.title = who;
     wear.value = row.wardrobe || "";
     stop(wear);
-    const outfit = document.createElement("select");
-    const custom = el("option", null, "outfits");
-    custom.value = "";
-    outfit.appendChild(custom);
-    for (const saved of outfits()) {
-      const option = el("option", null, saved);
-      option.value = saved;
-      outfit.appendChild(option);
-    }
-    const more = el("option", null, "More...");
-    more.value = "__more__";
-    outfit.appendChild(more);
-    outfit.value = outfits().includes(row.wardrobe) ? row.wardrobe : "";
-    stop(outfit);
     const paint = () => {
       if (snipEl) snipEl.textContent = row.wardrobe || row.who || "";
     };
-    outfit.addEventListener("change", () => {
-      if (outfit.value === "__more__") {
-        outfit.value = outfits().includes(row.wardrobe) ? row.wardrobe : "";
-        openWardrobe(outfit, row);
-        return;
-      }
-      if (!outfit.value) return;
-      row.wardrobe = outfit.value;
-      wear.value = outfit.value;
-      paint();
-      commit();
-    });
     wear.addEventListener("input", () => {
       row.wardrobe = wear.value;
-      outfit.value = outfits().includes(wear.value) ? wear.value : "";
       paint();
       commit();
     });
@@ -1741,7 +2169,7 @@ function setup(node, opts = null) {
     saveOutfit.title = "Keep this phrase in the outfit list";
     stop(saveOutfit);
     saveOutfit.addEventListener("click", () => storeOutfit(wear.value));
-    line.append(wear, outfit, saveOutfit);
+    line.append(wear, saveOutfit);
     wrap.appendChild(line);
     const addLine = el("div", "h3sr-line");
     const addClothing = el("button", "h3sr-btn", "Add clothing");
@@ -1784,23 +2212,25 @@ function setup(node, opts = null) {
     stop(check);
     const num = el("span", "h3sr-num", String(index + 1).padStart(2, "0"));
     const name = el("span", "h3sr-name", row.name || "subject");
-    const tag = el("span", "h3sr-tag", row.enabled === false ? "off" : (row.role === "set" ? "set" : ""));
-    const tiedFirst = roleOf(row) === "person" ? tiedSets(row.id)[0] : null;
-    const snip = el("span", "h3sr-snip", row.wardrobe || tiedFirst?.name || tiedFirst?.who || row.who || "");
+    const kindLabel = KINDS.find(([value]) => value === (row.kind || "picture"))?.[1] || "Picture";
+    const roleLabel = roleOf(row).charAt(0).toUpperCase() + roleOf(row).slice(1);
+    const tag = el("span", "h3sr-tag", row.enabled === false ? "off" : `${kindLabel} · ${roleLabel}`);
     const expand = el("button", "h3sr-btn" + (expanded ? " on" : ""), expanded ? "▾" : "▸");
     expand.title = expanded ? "Collapse who / keep / media" : "Expand who / keep / media";
+    const replace = el("button", "h3sr-btn", "Replace subject");
+    replace.title = "Replace this row with a saved subject";
     const save = el("button", "h3sr-btn", "Save");
     save.title = "Save this subject for other workflows";
-    const drop = el("button", "h3sr-btn h3sr-drop", "Drop");
-    drop.title = "Drop this subject from the prompt";
-    for (const button of [expand, save, drop]) stop(button);
-    head.append(grip, expand, check, num, name, tag, snip);
+    const drop = el("button", "h3sr-btn h3sr-drop", "Remove");
+    drop.title = "Remove this subject from the prompt";
+    for (const button of [expand, replace, save, drop]) stop(button);
+    head.append(grip, expand, check, num, name, tag);
     if (visionBusy && visionKind === "describe" && describingId === row.id) {
       const badge = el("span", "h3sr-live", "Describing " + visionClock());
       badge.dataset.live = row.id;
       head.appendChild(badge);
     }
-    head.append(expand, save, drop);
+    head.append(expand, replace, save, drop);
     view.appendChild(head);
 
     check.addEventListener("change", () => {
@@ -1820,6 +2250,7 @@ function setup(node, opts = null) {
       applyPreview();
       write();
     });
+    replace.addEventListener("click", () => openSavedMenu(row, replace));
     save.addEventListener("click", () => saveSubject(row));
     drop.addEventListener("click", () => {
       const ids = new Set([row.id]);
@@ -1837,12 +2268,7 @@ function setup(node, opts = null) {
 
     grip.addEventListener("pointerdown", (e) => startDrag(e, view));
 
-    if (row.expanded) {
-      view.appendChild(renderBody(row, name, snip));
-    } else {
-      const cloth = clothingSection(row, snip);
-      if (cloth) view.appendChild(cloth);
-    }
+    if (row.expanded) view.appendChild(renderBody(row, null));
     return view;
   }
 
@@ -1966,6 +2392,8 @@ function setup(node, opts = null) {
     startVisionClock("draft");
     setHint("Drafting the summary, opening, and shots…", true);
     closeDraft();
+    draftCandidateSignature = draftSubjectSignature(state);
+    paintDraftStale();
     try {
       const lengthWidget = node.widgets?.find((item) => item.name === "length");
       const body = await askVision({
@@ -1974,6 +2402,7 @@ function setup(node, opts = null) {
         length: Number(node._h3hsFrames) || Number(lengthWidget?.value) || 124,
       });
       draftResult = body;
+      paintDraftStale();
       showDraft([
         "summary:",
         body.summary || "",
@@ -1989,6 +2418,8 @@ function setup(node, opts = null) {
       ].join("\n"));
       setHint("Draft ready. Accept or discard.", false);
     } catch (e) {
+      draftCandidateSignature = "";
+      paintDraftStale();
       setHint(e.message || "Draft failed.", true);
     } finally {
       finishVision();
@@ -1999,46 +2430,166 @@ function setup(node, opts = null) {
   }
 
   function imageRow(row) {
-    const wrap = el("div", "h3sr-sec");
-    wrap.appendChild(el("div", "h3sr-lbl", "image"));
-    const line = el("div", "h3sr-line");
+    const wrap = el("div", "h3sr-ref-group");
+    const heading = el("div", "h3sr-image-head");
+    heading.appendChild(el("div", "h3sr-ref-group-title", "Image reference"));
+    const useSlot = el("div", "h3sr-image-use");
+    heading.appendChild(useSlot);
+    wrap.appendChild(heading);
+    const line = el("div", "h3sr-image-line");
+    const media = el("div", "h3sr-image-media");
+
+    function chooseImage(anchor) {
+      openImagePicker(anchor, row.image || "", (path) => {
+        row.image = path;
+        renderList();
+        commit();
+      });
+    }
+    async function uploadImageFile(file) {
+      const type = String(file && file.type || "");
+      const fname = String(file && file.name || "");
+      if (!file || !(type.startsWith("image/") || !type || /\.(png|jpe?g|webp|gif|bmp)$/i.test(fname))) {
+        if (file) window.alert("That isn't an image.");
+        return;
+      }
+      const body = new FormData();
+      body.append("image", file, fname || "pasted-image.png");
+      body.append("overwrite", "true");
+      body.append("type", "input");
+      try {
+        const response = await api.fetchApi("/upload/image", { method: "POST", body });
+        const payload = await response.json();
+        if (!response.ok || !payload.name) throw new Error("upload failed");
+        row.image = payload.subfolder ? payload.subfolder + "/" + payload.name : payload.name;
+        await refreshImages();
+        renderList();
+        commit();
+      } catch (error) {
+        window.alert("Couldn't upload that image.");
+      }
+    }
+    function enableImagePaste(target) {
+      let pasteListening = false;
+      function removePasteListener() {
+        if (!pasteListening) return;
+        window.removeEventListener("paste", onPaste, true);
+        pasteListening = false;
+      }
+      function onPaste(e) {
+        if (!target.isConnected || document.activeElement !== target) {
+          removePasteListener();
+          return;
+        }
+        const data = e.clipboardData;
+        const files = Array.from(data?.files || []);
+        const directFile = files.find((file) => /^image\//i.test(file.type || "") || /\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name || ""));
+        const items = Array.from(data?.items || []);
+        const item = items.find((entry) => entry.type && /^image\//i.test(entry.type));
+        const file = directFile || item?.getAsFile?.();
+        if (!file) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        removePasteListener();
+        uploadImageFile(file);
+      }
+      target.addEventListener("focus", () => {
+        if (pasteListening) return;
+        window.addEventListener("paste", onPaste, true);
+        pasteListening = true;
+      });
+      target.addEventListener("blur", removePasteListener);
+      target.addEventListener("click", () => target.focus());
+      target.addEventListener("dblclick", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        removePasteListener();
+        chooseImage(target);
+      });
+      target.addEventListener("keydown", (e) => {
+        if (e.key !== "Enter" && e.key !== " ") return;
+        e.preventDefault();
+        e.stopPropagation();
+        removePasteListener();
+        chooseImage(target);
+      });
+    }
     if (row.image) {
       const thumb = document.createElement("img");
       thumb.className = "h3sr-thumb";
       thumb.alt = "";
       thumb.src = viewUrl(row.image);
-      line.appendChild(thumb);
+      thumb.title = "Click to focus, then Ctrl+V to replace; drop an image here or double-click to browse.";
+      thumb.setAttribute("role", "button");
+      thumb.setAttribute("aria-label", "Click to focus and paste, or double-click to browse for a replacement image");
+      thumb.tabIndex = 0;
+      stop(thumb);
+      enableImagePaste(thumb);
+      const shownName = String(row.image).startsWith("wardrobe:") ? (row.name || "Clothing set") : row.image;
+      const filename = el("span", "h3sr-image-name", shownName);
+      filename.title = row.image;
+      media.append(thumb, filename);
+    } else {
+      const dropZone = el("button", "h3sr-image-drop", "Click, then Ctrl+V\nDouble-click to browse\nor drag/drop an image");
+      dropZone.type = "button";
+      dropZone.title = "Click to focus and paste an image. Drop an image here, or double-click/press Enter to browse.";
+      stop(dropZone);
+      enableImagePaste(dropZone);
+      media.appendChild(dropZone);
     }
-    const choose = el("button", "h3sr-btn h3sr-choose", String(row.image || "").startsWith("wardrobe:") ? (row.name || "clothing set") : (row.image || "Choose image"));
-    choose.title = "Pick an image from the input folders";
-    stop(choose);
-    choose.addEventListener("click", () => {
-      openImagePicker(choose, row.image || "", (path) => {
-        row.image = path;
-        renderList();
-        commit();
-      });
+
+    media.addEventListener("dragenter", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      media.classList.add("drag");
     });
-    const live = visionBusy && visionKind === "describe" && describingId === row.id;
-    const describe = el("button", "h3sr-btn" + (live ? " busy" : ""), live ? "Describing " + visionClock() : "Describe");
-    describe.dataset.describe = row.id;
-    describe.disabled = visionBusy;
-    describe.title = row.role === "place"
-      ? "Fill the place and what stays from this still."
-      : "Fill who they are and what stays from this still. The outfit stays yours.";
-    stop(describe);
-    describe.addEventListener("click", () => describeRow(row));
-    line.append(choose);
-    if (row.role !== "set") line.append(describe);
+    media.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      media.classList.add("drag");
+    });
+    media.addEventListener("dragleave", (e) => {
+      if (!media.contains(e.relatedTarget)) media.classList.remove("drag");
+    });
+    media.addEventListener("drop", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      media.classList.remove("drag");
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      uploadImageFile(file);
+    });
+
+    if (row.image) {
+      const actions = el("div", "h3sr-image-actions");
+      const choose = el("button", "h3sr-btn", "Replace");
+      choose.title = "Pick another image from the input folders";
+      stop(choose);
+      choose.addEventListener("click", () => chooseImage(choose));
+      actions.appendChild(choose);
+      if (row.role !== "set") {
+        const live = visionBusy && visionKind === "describe" && describingId === row.id;
+        const describe = el("button", "h3sr-btn" + (live ? " busy" : ""), live ? "Describing " + visionClock() : "Describe");
+        describe.dataset.describe = row.id;
+        describe.disabled = visionBusy;
+        describe.title = row.role === "place"
+          ? "Fill the place and what stays from this still."
+          : "Fill who they are and what stays from this still. The outfit stays yours.";
+        stop(describe);
+        describe.addEventListener("click", () => describeRow(row));
+        actions.appendChild(describe);
+      }
+      media.appendChild(actions);
+    }
+    line.appendChild(media);
     wrap.appendChild(line);
     const note = visionNote.get(row.id);
     if (note) wrap.appendChild(el("div", "h3sr-note", note));
-    return wrap;
+    return { wrap, useSlot };
   }
 
   function videoFileRow(row) {
-    const wrap = el("div", "h3sr-sec");
-    wrap.appendChild(el("div", "h3sr-lbl", "video"));
+    const wrap = el("div", "h3sr-ref-group");
+    wrap.appendChild(el("div", "h3sr-ref-group-title", "Video reference"));
     const line = el("div", "h3sr-line");
     const file = el("div", "h3sr-afile");
     const name = row.video_file ? row.video_file.split(/[\\/]/).pop() : "no video";
@@ -2102,9 +2653,13 @@ function setup(node, opts = null) {
     return wrap;
   }
 
-  function audioFileRow(row) {
-    const wrap = el("div", "h3sr-sec");
-    wrap.appendChild(el("div", "h3sr-lbl", "audio"));
+  function audioFileRow(row, voice = false) {
+    if (voice && row.audio !== !!row.audio_file) {
+      row.audio = !!row.audio_file;
+      clauseSeeded = true;
+    }
+    const wrap = el("div", voice ? "h3sr-ref-group h3sr-voice-audio" : "h3sr-ref-group");
+    wrap.appendChild(el("div", "h3sr-ref-group-title", "Audio reference"));
     const line = el("div", "h3sr-line");
     const file = el("div", "h3sr-afile");
     const name = row.audio_file ? row.audio_file.split(/[\\/]/).pop() : "no audio";
@@ -2116,6 +2671,10 @@ function setup(node, opts = null) {
         row.audio_file = path;
         row.audio_start = 0;
         row.audio_end = 0;
+        if (voice) {
+          row.audio = true;
+          row.audio_keep = AUDIO_CLAUSE[row.audio_marker] || AUDIO_CLAUSE.reference;
+        }
         renderList();
         commit();
       });
@@ -2144,6 +2703,10 @@ function setup(node, opts = null) {
         row.audio_file = payload.name;
         row.audio_start = 0;
         row.audio_end = 0;
+        if (voice) {
+          row.audio = true;
+          row.audio_keep = AUDIO_CLAUSE[row.audio_marker] || AUDIO_CLAUSE.reference;
+        }
         peakCache.delete(payload.name);
         await refreshAudio();
         renderList();
@@ -2152,7 +2715,21 @@ function setup(node, opts = null) {
         window.alert("Couldn't upload that audio.");
       }
     });
-    line.append(file, uploadBtn, upload);
+    const clearBtn = row.audio_file ? el("button", "h3sr-btn", "Clear") : null;
+    if (clearBtn) {
+      stop(clearBtn);
+      clearBtn.addEventListener("click", () => {
+        row.audio_file = "";
+        row.audio_start = 0;
+        row.audio_end = 0;
+        if (voice) row.audio = false;
+        renderList();
+        commit();
+      });
+    }
+    line.append(file);
+    if (clearBtn) line.appendChild(clearBtn);
+    line.append(uploadBtn, upload);
     wrap.appendChild(line);
     if (row.audio_file) wrap.appendChild(audioWindow(row));
     return wrap;
@@ -2285,20 +2862,8 @@ function setup(node, opts = null) {
     return box;
   }
 
-  function renderBody(row, nameEl, snipEl) {
+  function renderBody(row, snipEl) {
     const body = el("div", "h3sr-body");
-    const nameInput = document.createElement("input");
-    nameInput.type = "text";
-    nameInput.placeholder = "name, for the library";
-    nameInput.value = row.name || "";
-    nameInput.className = "h3sr-grow";
-    stop(nameInput);
-    nameInput.addEventListener("input", () => {
-      row.name = nameInput.value;
-      nameEl.textContent = row.name || "subject";
-      commit();
-    });
-
     const kind = document.createElement("select");
     for (const [value, label] of KINDS) {
       const option = el("option", null, label);
@@ -2316,7 +2881,7 @@ function setup(node, opts = null) {
       if (!current || stock.has(current)) {
         row.keep = row.kind === "audio"
           ? (AUDIO_CLAUSE[row.marker] || AUDIO_CLAUSE.reference)
-          : KEEP_STARTERS[0];
+          : (row.role === "place" ? KEEP_STARTERS[3] : KEEP_STARTERS[0]);
       }
       state.active = row.id;
       renderList();
@@ -2333,50 +2898,85 @@ function setup(node, opts = null) {
     }
     role.value = roleOf(row);
     role.title = "A place is the room. A set is the clothing. A person can be sat on or straddled.";
-    role.style.display = (row.kind || "picture") === "picture" ? "" : "none";
     stop(role);
     role.addEventListener("change", () => {
       row.role = role.value;
+      if (row.role !== "person") row.audio = false;
       if (row.role !== "set") {
         row.wears = "";
         row.setId = "";
       }
-      const placeKeep = "the layout, surfaces, and light are retained";
+      const placeKeep = KEEP_STARTERS[3];
       const personKeep = KEEP_STARTERS[0];
       const current = String(row.keep || "").trim();
-      if (row.role === "place" && (!current || current === personKeep)) row.keep = placeKeep;
+      if (row.role === "place" && (!current || KEEP_STARTERS.slice(0, 3).includes(current))) row.keep = placeKeep;
       if (row.role === "person" && current === placeKeep) row.keep = personKeep;
       renderList();
       commit();
     });
-    const top = el("div", "h3sr-line");
-    top.append(nameInput, kind, role);
-    body.appendChild(top);
-    if ((row.kind || "picture") === "picture") body.appendChild(imageRow(row));
+    const detailsGroup = el("div", "h3sr-ref-group");
+    detailsGroup.appendChild(el("div", "h3sr-ref-group-title", "Reference setup"));
+    const top = el("div", "h3sr-meta-grid");
+    const kindField = el("label", "h3sr-meta-field");
+    kindField.append(el("span", "h3sr-lbl", "Reference type"), kind);
+    const roleField = el("label", "h3sr-meta-field");
+    roleField.append(el("span", "h3sr-lbl", "Character role"), role);
+    kindField.style.gridColumn = (row.kind || "picture") === "picture" ? "" : "1 / -1";
+    top.append(kindField);
+    if ((row.kind || "picture") === "picture") top.appendChild(roleField);
+    detailsGroup.appendChild(top);
+    body.appendChild(detailsGroup);
+    const isPicture = (row.kind || "picture") === "picture";
+    let subjectDetails = null;
+    let imageUseSlot = null;
+    if (isPicture) {
+      const subjectGrid = el("div", "h3sr-subject-grid");
+      const image = imageRow(row);
+      subjectGrid.appendChild(image.wrap);
+      imageUseSlot = image.useSlot;
+      subjectDetails = el("div", "h3sr-subject-details");
+      subjectGrid.appendChild(subjectDetails);
+      body.appendChild(subjectGrid);
+    }
     if ((row.kind || "picture") === "video") body.appendChild(videoFileRow(row));
     if ((row.kind || "picture") === "audio") body.appendChild(audioFileRow(row));
 
     const markerMeanings = (row.kind || "picture") === "audio" ? AUDIO_MEANING : PICTURE_MEANING;
     const markerValue = markersFor(row.kind).includes(row.marker) ? row.marker : markersFor(row.kind)[0];
-    const keepFallback = (row.kind || "picture") === "audio"
-      ? (AUDIO_CLAUSE[markerValue] || AUDIO_CLAUSE.reference)
-      : KEEP_STARTERS[0];
-    const keepFill = (row.kind || "picture") === "audio" ? keepFallback : "";
+    const keepFallback = keepForRetention(markerValue, row.kind || "picture", roleOf(row));
+    const keepFill = keepFallback;
+    const currentKeep = String(row.keep || "").trim();
+    if ((row.kind || "picture") !== "audio") {
+      const staleDefault = KEEP_STARTERS.includes(currentKeep) && currentKeep !== keepFallback;
+      if (staleDefault) {
+        row.keep = keepFallback;
+        clauseSeeded = true;
+      }
+    }
     const nextKeep = settledClause(row.keep, keepFill, keepFallback);
     if (nextKeep !== String(row.keep || "").trim()) {
       row.keep = nextKeep;
       clauseSeeded = true;
     }
-    body.appendChild(labeledArea(
+    const descriptionGroup = el("div", "h3sr-ref-group h3sr-description-group");
+    descriptionGroup.appendChild(labeledArea(
       "who",
       row,
-      row.role === "place" ? "the place" : (row.role === "set" ? "the set" : "who they are"),
+      row.role === "place" ? "The place / subject_definition" : (row.role === "set" ? "the set" : "Who they are / subject_defintion"),
       row.role === "place" ? "the living room with the sofa and the window" : (row.role === "set" ? "a clothing set that includes a black lace bra and thigh-high stockings" : "the woman with tanned skin and a copper bob"),
       2
     ));
-    body.appendChild(clausePicker(row, "keep", "what stays", (row.kind || "picture") === "audio" ? Object.values(AUDIO_CLAUSE) : KEEP_STARTERS, "add to this line"));
+    descriptionGroup.appendChild(labeledArea(
+      "keep",
+      row,
+      "What stays / retention_analysis",
+      keepFallback,
+      2,
+    ));
     const cloth = clothingSection(row, snipEl);
-    if (cloth) body.appendChild(cloth);
+    const detailTarget = subjectDetails || body;
+    detailTarget.appendChild(descriptionGroup);
+    if (cloth) detailTarget.appendChild(cloth);
 
     const marker = document.createElement("select");
     for (const value of markersFor(row.kind)) {
@@ -2390,42 +2990,42 @@ function setup(node, opts = null) {
     stop(marker);
     marker.addEventListener("change", () => {
       row.marker = marker.value;
+      row.keep = keepForRetention(marker.value, row.kind || "picture", roleOf(row));
       marker.title = markerMeanings[marker.value] || "";
+      renderList();
       commit();
     });
     const shots = document.createElement("input");
     shots.type = "text";
     shots.placeholder = "shots: 1";
+    shots.title = "Enter the shot numbers where this reference appears (for example, 1, 3, 5). Leave blank to use Shot 1.";
     shots.value = row.shots || "1";
-    shots.style.width = "88px";
     stop(shots);
     shots.addEventListener("input", () => { row.shots = shots.value; commit(); });
-    const markRow = el("div", "h3sr-line");
-    markRow.append(el("span", "h3sr-mini", "retention"), marker, el("span", "h3sr-mini", "shots"), shots);
-    body.appendChild(markRow);
+    const markerField = el("label", "h3sr-meta-field");
+    markerField.append(el("span", "h3sr-lbl", "Retention"), marker);
+    const shotsField = el("label", "h3sr-meta-field");
+    shotsField.title = shots.title;
+    shotsField.append(el("span", "h3sr-lbl", "Shots"), shots);
+    if (imageUseSlot) {
+      imageUseSlot.append(markerField, shotsField);
+    } else {
+      const markerGroup = el("div", "h3sr-ref-group");
+      markerGroup.appendChild(el("div", "h3sr-ref-group-title", "Reference use"));
+      const markRow = el("div", "h3sr-reference-guidance");
+      markRow.append(markerField, shotsField);
+      markerGroup.appendChild(markRow);
+      detailTarget.appendChild(markerGroup);
+    }
 
-    if (row.kind === "picture") {
-      const audio = document.createElement("input");
-      audio.type = "checkbox";
-      audio.checked = !!row.audio;
-      stop(audio);
-      const audioLabel = el("label", "h3sr-mini");
-      audioLabel.style.display = "flex";
-      audioLabel.style.gap = "4px";
-      audioLabel.style.cursor = "pointer";
-      audioLabel.append(audio, document.createTextNode("also write an Audio line for their voice"));
-      audio.addEventListener("change", () => {
-        row.audio = audio.checked;
-        state.active = row.id;
-        renderList();
-        commit();
-      });
-      body.appendChild(audioLabel);
-      if (row.audio) {
-        body.appendChild(audioFileRow(row));
+    if (row.kind === "picture" && roleOf(row) === "person") {
+      const voiceGroup = el("div", "h3sr-ref-group");
+      voiceGroup.appendChild(el("div", "h3sr-ref-group-title", "Voice reference"));
+      voiceGroup.appendChild(audioFileRow(row, true));
+      if (row.audio && row.audio_file) {
         const audioMarker = document.createElement("select");
-        for (const value of AUDIO_MARKERS) {
-          const option = el("option", null, value);
+        for (const [label, value] of VOICE_AUDIO_MARKERS) {
+          const option = el("option", null, label);
           option.value = value;
           option.title = AUDIO_MEANING[value] || "";
           audioMarker.appendChild(option);
@@ -2434,37 +3034,37 @@ function setup(node, opts = null) {
         audioMarker.title = AUDIO_MEANING[audioMarker.value] || "";
         stop(audioMarker);
         audioMarker.addEventListener("change", () => {
-          const current = String(row.audio_keep || "").trim();
-          const stock = new Set(Object.values(AUDIO_CLAUSE));
-          if (!current || stock.has(current) || GLOSSARY.has(current.replace(/\.+$/, "").toLowerCase())) {
-            row.audio_keep = AUDIO_CLAUSE[audioMarker.value] || AUDIO_CLAUSE.reference;
-          }
           row.audio_marker = audioMarker.value;
+          row.audio_keep = AUDIO_CLAUSE[audioMarker.value] || AUDIO_CLAUSE.reference;
           audioMarker.title = AUDIO_MEANING[audioMarker.value] || "";
           renderList();
           commit();
         });
-        const audioMark = el("div", "h3sr-sec");
-        audioMark.append(el("div", "h3sr-lbl", "audio retention"), audioMarker);
-        body.appendChild(audioMark);
+        const audioMark = el("label", "h3sr-meta-field");
+        audioMark.append(el("span", "h3sr-lbl", "Audio retention"), audioMarker);
+        voiceGroup.appendChild(audioMark);
         const voiceNext = settledClause(row.audio_keep, AUDIO_CLAUSE[audioMarker.value] || AUDIO_CLAUSE.reference, AUDIO_CLAUSE[audioMarker.value] || AUDIO_CLAUSE.reference);
         if (voiceNext !== String(row.audio_keep || "").trim()) {
           row.audio_keep = voiceNext;
           clauseSeeded = true;
         }
-        body.appendChild(clausePicker(row, "audio_keep", "voice retention", Object.values(AUDIO_CLAUSE), "add to this line"));
+        voiceGroup.appendChild(labeledArea("audio_keep", row, "Voice retention", "add to this line", 2));
       }
+      (subjectDetails || body).appendChild(voiceGroup);
     }
 
+    const previewGroup = el("div", "h3sr-ref-group");
+    previewGroup.appendChild(el("div", "h3sr-ref-group-title", "Prompt preview"));
     const joined = el("div", "h3sr-joined", "");
-    body.appendChild(joined);
+    previewGroup.appendChild(joined);
+    body.appendChild(previewGroup);
     return body;
   }
 
   function clausePicker(row, key, label, starters, placeholder, menuLabel) {
     const wrap = el("div", "h3sr-sec");
     wrap.appendChild(el("div", "h3sr-lbl", label));
-    const line = el("div", "h3sr-line");
+    const line = el("div", "h3sr-clause-controls");
     const box = document.createElement("textarea");
     box.rows = 2;
     box.className = "h3sr-grow";
@@ -2567,11 +3167,11 @@ function setup(node, opts = null) {
     const suggested = safeName(row.name) || "subject";
     const name = safeName(window.prompt("Save subject as:", suggested) || "");
     if (!name) return;
-    row.name = row.name || name;
-    state.active = row.id;
     try {
       const existing = await listSubjectNames();
       if (existing.includes(name) && !window.confirm(`Overwrite saved subject "${name}"?`)) return;
+      row.name = name;
+      state.active = row.id;
       await writeUser(`${SUBJ_DIR}/${name}.json`, JSON.stringify(pack(row)));
     } catch (e) {
       window.alert("Couldn't save that subject.");
@@ -2705,24 +3305,30 @@ function setup(node, opts = null) {
   document.body.appendChild(menu);
   node._h3sMenu = menu;
 
-  function closeMenu() { menu.style.display = "none"; }
+  let replaceTarget = null;
 
-  async function openSavedMenu() {
+  function closeMenu() {
+    menu.style.display = "none";
+    replaceTarget = null;
+  }
+
+  async function openSavedMenu(row = null, anchor = savedBtn) {
     if (menu.style.display !== "none") { closeMenu(); return; }
     closeSceneMenu();
+    replaceTarget = row;
     await fillSavedMenu();
     menu.style.display = "";
-    const rect = savedBtn.getBoundingClientRect();
+    const rect = anchor.getBoundingClientRect();
     menu.style.left = Math.max(4, Math.min(rect.left, window.innerWidth - menu.offsetWidth - 4)) + "px";
     menu.style.top = Math.min(rect.bottom + 4, window.innerHeight - 8) + "px";
   }
 
   async function fillSavedMenu() {
     menu.innerHTML = "";
-    const saveAs = el("button", "h3sr-btn", "+ Save active…");
+    const saveAs = el("button", "h3sr-btn", replaceTarget ? "+ Save this row…" : "+ Save active…");
     stop(saveAs);
     saveAs.addEventListener("click", async () => {
-      const row = activeRow();
+      const row = replaceTarget || activeRow();
       closeMenu();
       if (!row) { window.alert("Add a subject first."); return; }
       await saveSubject(row);
@@ -2735,17 +3341,21 @@ function setup(node, opts = null) {
     for (const name of names) {
       const item = el("div", "h3sr-mitem");
       const label = el("span", "h3sr-mname", name);
-      label.title = "Insert " + name + " as a new row";
-      const edit = el("button", "h3sr-btn", "Edit");
-      edit.title = "Load this into the active row";
+      label.title = replaceTarget ? "Replace this row with " + name : "Insert " + name + " as a new row";
+      const edit = el("button", "h3sr-btn", replaceTarget ? "Replace" : "Edit");
+      edit.title = replaceTarget ? "Replace this row with the saved subject" : "Load this into the active row";
       const del = el("button", "h3sr-btn h3sr-drop", "Drop");
       del.title = "Delete the saved subject";
       stop(edit);
       stop(del);
       item.append(label, edit, del);
       menu.appendChild(item);
-      label.addEventListener("click", () => insertSaved(name));
-      edit.addEventListener("click", () => editSaved(name));
+      label.addEventListener("click", () => replaceTarget
+        ? replaceSaved(replaceTarget, name)
+        : insertSaved(name));
+      edit.addEventListener("click", () => replaceTarget
+        ? replaceSaved(replaceTarget, name)
+        : editSaved(name));
       del.addEventListener("click", async () => {
         if (!window.confirm(`Drop saved subject "${name}"?`)) return;
         try { await api.deleteUserData(`${SUBJ_DIR}/${name}.json`); } catch (e) {}
@@ -2767,6 +3377,16 @@ function setup(node, opts = null) {
     if (!data) return;
     const row = Object.assign(newSubject(), pack(data), { name: data.name || name, expanded: true });
     state.subjects.push(row);
+    state.active = row.id;
+    renderList();
+    commit();
+  }
+
+  async function replaceSaved(row, name) {
+    const data = await loadSaved(name);
+    closeMenu();
+    if (!data) return;
+    Object.assign(row, pack(data), { name: data.name || name, expanded: true });
     state.active = row.id;
     renderList();
     commit();
@@ -2798,6 +3418,13 @@ function setup(node, opts = null) {
   // Capture phase: the panel root stops pointerdown bubbling, so a bubble
   // listener never saw clicks inside the node and the menus stayed open.
   document.addEventListener("pointerdown", (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    const clickedBand = target?.closest(".h3sr-band");
+    const focused = document.activeElement;
+    if (root.contains(focused)) {
+      const focusedBand = focused.closest?.(".h3sr-band");
+      if (!clickedBand || clickedBand !== focusedBand) focused.blur?.();
+    }
     if (menu.style.display !== "none" && !menu.contains(e.target) && !savedBtn.contains(e.target)) closeMenu();
     if (sceneMenu.style.display !== "none" && !sceneMenu.contains(e.target) && !scenesBtn.contains(e.target)) closeSceneMenu();
   }, true);

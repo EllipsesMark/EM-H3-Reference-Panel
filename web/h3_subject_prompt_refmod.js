@@ -30,7 +30,7 @@ const OPENING_STARTERS = [
   "The target video is a live-action cinematic scene with slight camera movement.",
   "The target video is a static locked shot in available light, with no camera movement.",
   "The target video uses a realistic style with warm indoor lighting.",
-  "The target video is a cinematic music-video style with soft lighting.",
+  "The target video is in a cinematic music-video style with soft lighting.",
   "The target video is photoreal 35mm cinema with one practical light and fine film grain.",
   "The target video is live-action glamour with warm key light and shallow portrait focus.",
 ];
@@ -168,6 +168,22 @@ const CSS = `
 .h3m-num { font:bold 11px monospace; color:#888; width:18px; flex:0 0 auto; }
 .h3m-tag { color:#46b4e6; font:11px monospace; flex:0 0 auto; }
 .h3m-line { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+.h3m-draft-layout { gap:9px; }
+.h3m-draft-look { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:9px; }
+.h3m-draft-field { display:flex; flex-direction:column; gap:3px; min-width:0; }
+.h3m-draft-field select { width:100%; }
+.h3m-draft-idea, .h3m-draft-motion { display:flex; flex-direction:column; gap:4px; }
+.h3m-draft-tools { display:flex; flex-direction:column; align-items:flex-start; gap:6px;
+  padding-top:7px; border-top:1px solid #343a3d; }
+.h3m-draft-controls { display:flex; flex-direction:column; align-items:flex-start; gap:6px; }
+.h3m-draft-actions { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+.h3m-draft-actions .h3m-auto-draft { margin:0; }
+.h3m-btn.h3m-draft-primary { min-width:76px; min-height:28px; padding:5px 14px;
+  background:#21495c; border-color:#46b4e6; color:#e8f8ff; font-size:12px; font-weight:700;
+  box-shadow:0 0 0 1px rgba(70,180,230,.16), 0 2px 8px rgba(0,0,0,.28); }
+.h3m-btn.h3m-draft-primary:hover { background:#2a6078; border-color:#7ed3f5; color:#fff;
+  box-shadow:0 0 0 1px rgba(70,180,230,.32), 0 3px 12px rgba(0,0,0,.35); }
+@media (max-width: 480px) { .h3m-draft-look { grid-template-columns:1fr; } }
 .h3m-line input[type=text], .h3m-line input[type=number], .h3m-line select, .h3m-root select, .h3m-root textarea {
   background:#1d1d1d; border:1px solid #444; border-radius:4px; color:#ddd;
   font:13px monospace; padding:4px 6px; }
@@ -432,7 +448,7 @@ function migrateMods(data) {
 }
 
 function defaultUi() {
-  return { promptOpen: false };
+  return { promptOpen: false, draftOpen: true };
 }
 
 function defaultState() {
@@ -459,6 +475,7 @@ function defaultState() {
 function ensureUi(state) {
   if (!state.ui || typeof state.ui !== "object") state.ui = defaultUi();
   if (typeof state.ui.promptOpen !== "boolean") state.ui.promptOpen = false;
+  if (typeof state.ui.draftOpen !== "boolean") state.ui.draftOpen = true;
   return state.ui;
 }
 
@@ -561,6 +578,39 @@ async function listUser(dir) {
   }
 }
 
+function draftSubjectSignature(state) {
+  const text = (value, fallback = "") => String(value || fallback).trim();
+  const strength = (value) => {
+    const parsed = Number(value == null ? 1 : value);
+    return Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : 1;
+  };
+  return JSON.stringify({
+    version: 1,
+    mode: "refmods",
+    subject_reinforced: state.subject_reinforced == null ? true : !!state.subject_reinforced,
+    rows: (Array.isArray(state.mods) ? state.mods : []).map((raw) => {
+      const row = raw && typeof raw === "object" ? raw : {};
+      return {
+        enabled: row.enabled !== false,
+        refmod: text(row.refmod),
+        voice_refmod: text(row.voice_refmod),
+        concept: conceptOf(row),
+        strength: strength(row.strength),
+        who: text(row.who),
+        keep: text(row.keep),
+        marker: text(row.marker, "fully_preserved"),
+        shots: text(row.shots, "1"),
+        stack: text(row.stack),
+        format: text(row.format),
+        description: text(row.description),
+        name: text(row.name),
+        has_looks: !!(row.has_looks || row.hasLooks),
+        has_preview: !!row.has_preview,
+      };
+    }),
+  });
+}
+
 function setup(node, opts = null) {
   const host = opts && opts.container ? opts : null;
   const externalTextApi = host?.externalTextApi;
@@ -585,9 +635,23 @@ function setup(node, opts = null) {
   if (!Array.isArray(state.mods)) state.mods = [];
   state.auto_draft = !!state.auto_draft;
 
+  let draftStaleHint = null;
+  let draftCandidateSignature = "";
+  function paintDraftStale() {
+    if (!draftStaleHint) return;
+    const baseline = draftCandidateSignature || state.draft_subject_signature;
+    const stale = typeof baseline === "string" && baseline !== ""
+      && baseline !== draftSubjectSignature(state);
+    draftStaleHint.style.display = stale ? "" : "none";
+    draftStaleHint.textContent = state.auto_draft
+      ? "Subject cards changed since this draft. Auto-draft will refresh it on queue."
+      : "Subjects changed since this draft. Queue uses the existing prompt; Draft to refresh it.";
+  }
+
   const write = () => {
     ensureUi(state);
     persistChrome();
+    paintDraftStale();
     const raw = JSON.stringify(state);
     stateWidget.value = raw;
     if (stateWidget.inputEl) stateWidget.inputEl.value = raw;
@@ -670,11 +734,11 @@ function setup(node, opts = null) {
   const title = el("span", "h3m-title", "EM H3 Reference Panel — RefMods");
   const addBtn = el("button", "h3m-btn", "Add RefMod");
   addBtn.title = "Add a RefMod row";
-  const newBtn = el("button", "h3m-btn", "New…");
+  const newBtn = el("button", "h3m-btn", "Create RefMod");
   newBtn.title = "Create a visual or voice RefMod here (same encode path as H3 Create RefMod)";
-  const scenesBtn = el("button", "h3m-btn", "Scenes ▾");
-  scenesBtn.title = "Save or insert the prompt. The RefMod rows stay as they are.";
-  const hint = el("span", "h3m-hint", "Checked RefMods load in order · New… creates in place");
+  const scenesBtn = el("button", "h3m-btn", "Saved Scenes ▾");
+  scenesBtn.title = "Save or insert a saved scene. The RefMod rows stay as they are.";
+  const hint = el("span", "h3m-hint", "Checked RefMods load in order · Create RefMod opens in place");
   function setHint(text, alert) {
     const full = String(text || "").replace(/\s+/g, " ").trim();
     const short = full.length > 160 ? full.slice(0, 159).replace(/\s+\S*$/, "") + "…" : full;
@@ -685,7 +749,7 @@ function setup(node, opts = null) {
   stop(addBtn);
   stop(newBtn);
   stop(scenesBtn);
-  bar.append(title, addBtn, newBtn, scenesBtn, hint);
+  bar.append(title, addBtn, newBtn, hint, scenesBtn);
 
   const refsBand = el("div", "h3m-band");
   refsBand.dataset.stage = "references";
@@ -732,8 +796,8 @@ function setup(node, opts = null) {
     schedule();
   });
 
-  const draftWrap = el("div", "h3m-sec");
-  const styleShotLine = el("div", "h3m-line");
+  const draftWrap = el("div", "h3m-sec h3m-draft-layout");
+  const styleShotLine = el("div", "h3m-draft-look");
   const styleSel = document.createElement("select");
   styleSel.title = "Draft input: opening style phrase + look bias";
   for (const [value, label] of STYLES) {
@@ -752,14 +816,14 @@ function setup(node, opts = null) {
   shotSel.value = SHOTS.includes(state.shot_size) ? state.shot_size : "medium close-up";
   stop(styleSel);
   stop(shotSel);
-  styleShotLine.append(
-    el("span", "h3m-lbl", "style"), styleSel,
-    el("span", "h3m-lbl", "shot"), shotSel,
-  );
+  const styleField = el("label", "h3m-draft-field");
+  styleField.append(el("span", "h3m-lbl", "Look"), styleSel);
+  const shotField = el("label", "h3m-draft-field");
+  shotField.append(el("span", "h3m-lbl", "First shot"), shotSel);
+  styleShotLine.append(styleField, shotField);
 
-  const ideaBar = el("div", "h3m-line");
-  const ideaActs = el("div", "h3m-line");
-  ideaActs.style.marginLeft = "auto";
+  const ideaWrap = el("div", "h3m-draft-idea");
+  ideaWrap.appendChild(el("div", "h3m-lbl", "Scene idea"));
   const autoDraftLabel = el("label", "h3m-auto-draft");
   const autoDraftInput = document.createElement("input");
   autoDraftInput.type = "checkbox";
@@ -773,12 +837,15 @@ function setup(node, opts = null) {
   });
   autoDraftLabel.append(autoDraftInput, document.createTextNode("Auto-draft on queue"));
   autoDraftLabel.style.display = host ? "inline-flex" : "none";
-  const draftBtn = el("button", "h3m-btn", "Draft");
+  const draftBtn = el("button", "h3m-btn h3m-draft-primary", "Draft");
   draftBtn.title = "Write the summary, the opening, and the shots from the draft.";
   stop(draftBtn);
+  const passGroup = el("div", "h3m-draft-controls");
+  passGroup.appendChild(el("span", "h3m-lbl", "Draft approach"));
+  const passButtons = el("div", "h3m-line");
   for (const [key, label, tip] of [
-    ["close", "Close", "Stay close to the typed draft. Do not add events."],
-    ["develop", "Develop", "Walk the typed draft across the whole clip."],
+    ["close", "Rewrite prompt", "Rewrite the prompt while staying close to the typed scene. Do not add events."],
+    ["develop", "Enhance prompt", "Enhance the prompt by developing the scene across the whole clip."],
   ]) {
     const button = el("button", "h3m-btn" + (state.pass === key ? " on" : ""), label);
     button.dataset.pass = key;
@@ -786,15 +853,19 @@ function setup(node, opts = null) {
     stop(button);
     button.addEventListener("click", () => {
       state.pass = key;
-      ideaActs.querySelectorAll("[data-pass]").forEach((item) => {
+      passButtons.querySelectorAll("[data-pass]").forEach((item) => {
         item.classList.toggle("on", item.dataset.pass === key);
       });
       write();
     });
-    ideaActs.appendChild(button);
+    passButtons.appendChild(button);
   }
-  ideaActs.append(autoDraftLabel, draftBtn);
-  ideaBar.append(el("span", "h3m-mini", "idea"), ideaActs);
+  passGroup.appendChild(passButtons);
+  const draftLaunchRow = el("div", "h3m-draft-actions");
+  draftLaunchRow.append(draftBtn, autoDraftLabel);
+  const draftTools = el("div", "h3m-draft-tools");
+  draftTools.append(passGroup, draftLaunchRow);
+
   const ideaBox = document.createElement("textarea");
   ideaBox.rows = 3;
   ideaBox.placeholder = "the action, who does what, and a cut if there is one";
@@ -807,11 +878,29 @@ function setup(node, opts = null) {
   });
   const ideaExternalStatus = el("div", "h3m-external-text");
   ideaExternalStatus.append(el("span", "h3m-external-dot"), el("strong", null, "Idea Input Connected"), el("span", "h3m-external-note", ""));
+  ideaWrap.append(ideaBox, ideaExternalStatus);
   const draftBand = el("div", "h3m-band");
   draftBand.dataset.stage = "draft";
-  draftBand.appendChild(el("div", "h3m-band-label", "02 · Build scene"));
-  draftWrap.append(styleShotLine, ideaBar, ideaBox, ideaExternalStatus);
-  draftBand.appendChild(draftWrap);
+  const draftHead = el("button", "h3m-band-head", "");
+  stop(draftHead);
+  const draftMeta = el("span", "h3m-band-meta", "style · idea · motion");
+  const draftBody = el("div", "h3m-band-body");
+  draftWrap.append(styleShotLine, ideaWrap);
+  draftBody.appendChild(draftWrap);
+  draftBand.append(draftHead, draftBody);
+  function paintDraftHead() {
+    const open = !!ensureUi(state).draftOpen;
+    draftHead.textContent = "";
+    draftHead.append(document.createTextNode((open ? "▾ " : "▸ ") + "02 · Build scene"), draftMeta);
+    draftHead.setAttribute("aria-expanded", String(open));
+    draftBody.style.display = open ? "" : "none";
+  }
+  draftHead.addEventListener("click", () => {
+    ensureUi(state).draftOpen = !state.ui.draftOpen;
+    paintDraftHead();
+    write();
+  });
+  paintDraftHead();
 
   const motionRow = el("div", "h3m-line");
   for (const [key, label, tip] of [
@@ -831,7 +920,9 @@ function setup(node, opts = null) {
     });
     motionRow.appendChild(button);
   }
-  draftWrap.appendChild(motionRow);
+  const motionGroup = el("div", "h3m-draft-motion");
+  motionGroup.append(el("div", "h3m-lbl", "Motion guidance"), motionRow);
+  draftWrap.append(motionGroup, draftTools);
 
   const draftView = el("pre", "h3m-preview", "");
   draftView.style.display = "none";
@@ -842,10 +933,16 @@ function setup(node, opts = null) {
   stop(acceptBtn);
   stop(discardBtn);
   draftActs.append(acceptBtn, discardBtn);
-  draftWrap.append(draftView, draftActs);
+  draftStaleHint = el("div", "h3m-live", "");
+  draftStaleHint.style.whiteSpace = "normal";
+  draftStaleHint.style.marginTop = "4px";
+  draftWrap.append(draftView, draftActs, draftStaleHint);
+  paintDraftStale();
 
   function closeDraft() {
     draftResult = null;
+    draftCandidateSignature = "";
+    paintDraftStale();
     draftView.style.display = "none";
     draftActs.style.display = "none";
     draftView.classList.remove("draft-ready");
@@ -883,6 +980,7 @@ function setup(node, opts = null) {
   discardBtn.addEventListener("click", closeDraft);
   acceptBtn.addEventListener("click", () => {
     if (!draftResult || !draftResult.detailed) return;
+    state.draft_subject_signature = draftCandidateSignature || draftSubjectSignature(state);
     putBox("summary", draftResult.summary || "");
     putBox("opening", draftResult.opening || "");
     putBox("detailed", draftResult.detailed || "");
@@ -909,11 +1007,14 @@ function setup(node, opts = null) {
   blank.value = "";
   openPick.appendChild(blank);
   for (const line of OPENING_STARTERS) {
-    const option = el("option", null, line.slice(0, 52) + (line.length > 52 ? "…" : ""));
+    const option = el("option", null, line);
     option.value = line;
     openPick.appendChild(option);
   }
+  openPick.title = "Choose an opening starter";
   stop(openPick);
+  const openingBox = area("opening", 2, "one or two sentences of style and light");
+  openingBox.addEventListener("input", () => { openPick.value = ""; });
   openPick.addEventListener("change", () => {
     if (!openPick.value) return;
     putBox("opening", openPick.value);
@@ -921,7 +1022,7 @@ function setup(node, opts = null) {
     commit();
   });
   openingHead.appendChild(openPick);
-  openingWrap.append(openingHead, area("opening", 2, "one or two sentences of style and light"));
+  openingWrap.append(openingHead, openingBox);
 
   const detailedWrap = el("div", "h3m-sec");
   const detailedHead = el("div", "h3m-line");
@@ -983,11 +1084,14 @@ function setup(node, opts = null) {
   const previewBar = el("div", "h3m-line");
   const previewBtn = el("button", "h3m-btn", "Preview");
   const copyBtn = el("button", "h3m-btn", "Copy");
+  const clearAllBtn = el("button", "h3m-btn", "Clear all");
+  clearAllBtn.title = "Clear the five prompt fields. Connected external inputs remain active.";
   stop(previewBtn);
   stop(copyBtn);
+  stop(clearAllBtn);
   const previewBox = el("pre", "h3m-preview", "");
   previewBox.style.display = "none";
-  previewBar.append(previewBtn, copyBtn);
+  previewBar.append(previewBtn, copyBtn, clearAllBtn);
   previewBtn.addEventListener("click", () => {
     const open = previewBox.style.display === "none";
     previewBox.style.display = open ? "" : "none";
@@ -997,6 +1101,15 @@ function setup(node, opts = null) {
     navigator.clipboard?.writeText(preview.prompt || "");
     copyBtn.textContent = "Copied";
     setTimeout(() => { copyBtn.textContent = "Copy"; }, 900);
+  });
+  clearAllBtn.addEventListener("click", () => {
+    for (const key of ["summary", "opening", "detailed", "soundscape", "music"]) {
+      state[key] = "";
+      const box = root.querySelector(`textarea[data-key="${key}"]`);
+      if (box) box.value = "";
+    }
+    openPick.value = "";
+    commit();
   });
 
   const promptBand = el("div", "h3m-band");
@@ -2764,6 +2877,8 @@ function setup(node, opts = null) {
     startVisionClock("draft");
     setHint("Drafting the summary, opening, and shots…", true);
     closeDraft();
+    draftCandidateSignature = draftSubjectSignature(state);
+    paintDraftStale();
     try {
       const lengthWidget = node.widgets?.find((item) => item.name === "length");
       const body = await askVision({
@@ -2772,6 +2887,7 @@ function setup(node, opts = null) {
         length: Number(node._h3hsFrames) || Number(lengthWidget?.value) || 124,
       });
       draftResult = body;
+      paintDraftStale();
       showDraft([
         "summary:",
         body.summary || "",
@@ -2787,6 +2903,8 @@ function setup(node, opts = null) {
       ].join("\n"));
       setHint("Draft ready. Accept or discard.", false);
     } catch (e) {
+      draftCandidateSignature = "";
+      paintDraftStale();
       setHint(e.message || "Draft failed.", true);
     } finally {
       finishVision();

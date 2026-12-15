@@ -591,6 +591,11 @@ def _map_rows(assigned):
 
 def build_prompt(data):
     data = migrate_state(data if isinstance(data, dict) else {})
+    if "lab_prompt" in data:
+        data["summary"] = ""
+        data["detailed"] = str(data.get("lab_prompt") or "")
+        data["soundscape"] = str(data.get("soundscape") or "")
+        data["music"] = str(data.get("music") or "")
     assigned = assign(data.get("mods") or [])
     detailed = _detailed(data)
     speaker_ids = speaker_ids_by_subject(detailed)

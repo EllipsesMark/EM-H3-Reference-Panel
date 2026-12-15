@@ -47,17 +47,28 @@ A wardrobe RefMod: who is the clothing set in plain pieces. No face.
 A place / background RefMod: who is the room and fixed furniture. No person body.
 keep repeats those same features and ends with "are retained". Do not start keep with a marker name."""
 
+# PROMPT-REVISION[full-reference-rules-v1] BEGIN
+# Source-only rollback archive; these comments are intentionally not sent to the LLM.
+# ROLLBACK/opening: "The opening is style and light only. It does not name a subject, a room, or the framing."
+# ROLLBACK/appearance: "On the first appearance of a person, write <Subject N> then where they are and what they do. Do not paste who-line looks (hair, skin, build, clothes) — Subject reinforce adds those at assemble time."
+# ROLLBACK/refs: "Do not cite <Picture N> or <Video N> in the summary, the opening, or the shots. Video tags stay in the locked subject lines only."
+# ROLLBACK/later-shots: "Later shots start again with the same <Subject N>. Do not restate who they are."
+# See PROMPT-REVISION[model-notes-v1] below for the complete old Gemma/Qwen note text.
+# ROLLBACK/style-directive: "Opening must use this style phrase: The target video is {opening}."
+# ACTIVE replacements are in _DRAFT_SYSTEM, _REPLY_CONTRACT, _GEMMA_NOTE, _QWEN_NOTE,
+# _style_shot_notes, draft_request, and _target_opening below. To revert, restore the ROLLBACK lines
+# and remove the corresponding active guidance, keeping the speaker/audio rules intact.
+# PROMPT-REVISION[full-reference-rules-v1] END
 _DRAFT_SYSTEM = """You expand the draft into four parts of a MiniMax H3 reference prompt.
 The subject lines and the retention lines in the user message are already decided.
 Use those <Subject N> and <Video N> / <Audio N> labels exactly. Do not invent a different person or place.
 The locked lines are the look. The summary names each <Subject N> and what happens. It does not copy hair, skin, build, or clothes.
-The opening is style and light only. It does not name a subject, a room, or the framing.
-On the first appearance of a person, write <Subject N> then where they are and what they do. Do not paste who-line looks (hair, skin, build, clothes) — Subject reinforce adds those at assemble time.
+The opening is one or two English sentences before [Shot 1], establishing visual style and lighting, with palette when relevant. Phrase it naturally; the selected style is guidance, not a required stock sentence. Keep subject actions and shot-specific composition in the shots.
+Follow the request-specific subject-card appearance rule. Current subject cards are authoritative: map every <Subject N> to its own current card, and resolve conflicting draft or prior-text descriptions in favor of that card. Never swap traits between subjects.
 On a place, <Subject N> is the room. Keep furniture named in the draft. Do not sit on the place subject.
 On a clothing set, <Subject N> is the outfit. The person wears that subject. The set has no face.
-Do not cite <Picture N> or <Video N> in the summary, the opening, or the shots. Video tags stay in the locked subject lines only.
+Keep reference labels distinct. Use <Picture N> when an image is a concrete frame or storyboard/composition anchor. Use <Video N> when the source video's edit, continuation, or temporal/camera structure is relevant. If an image or video only supplies a subject's appearance, cite it in that subject's definition rather than as a shot-level source tag. The summary may use reference labels to explain their actual roles; keep source labels out of the style opening.
 Once a person is established, she, he, her, and him are fine.
-Later shots start again with the same <Subject N>. Do not restate who they are.
 A stacked RefMod is face, hair, and build only. It is not a motion to copy.
 Voice-reference bindings supplied in the user message are authoritative. On a subject's first vocalization, cite only the Audio tag explicitly mapped to that subject; never guess, omit, or substitute another subject's Audio tag.
 Assign speaker IDs to vocalizing subjects once by the order of their first actual vocal event in the target video: the first distinct speaker is (S1), the next new speaker is (S2), and so on, including subjects without voice references. For example, if <Subject 2> speaks first and <Subject 1> replies, they are (S1) and (S2), respectively. Audio numbers do not determine speaker order. Do not derive S IDs from Subject numbers, Audio numbers, or RefMod row order. Reuse each speaker's ID for later vocalizations and shots. A subject who never vocalizes gets no speaker ID. For a paired voice reference, put the assigned (Sx) on that subject's first vocalization; final prompt assembly reuses that same ID in the matching <Audio N> definition and does not assign a new ID there. Write a referenced first vocalization as <Subject N> (Sx), using the voice timbre referenced from that subject's mapped <Audio N>, says <d>[English] exact words</d>; without a paired reference, use <Subject N> (Sx) says <d>[English] exact words</d>. Never write <Subject N> <Audio N> or <Subject N> (<Audio N>). Spoken words go only inside the <d> tag. A moan or breath is not dialogue and stays outside it.
@@ -65,30 +76,55 @@ Write a repeated action as one continuous steady rhythm.
 overall_soundscape is the diegetic bed only: room tone plus fabric, breath, or contact that fits the action. No subject names. No score.
 Do not write subject definitions, retention, or music."""
 
+# PROMPT-REVISION[reply-contract-v1] BEGIN
+# ROLLBACK (disabled): opening required the exact "The target video" lead-in; the shot checklist omitted
+# reference appearance/position and asked for several sentences without a guide-aligned detail target.
 _REPLY_CONTRACT = """Reply with four parts and nothing else. Do not copy these orders into the answer.
 summary: one or two sentences of what the video shows. No [task] prefix.
-opening: one or two sentences of style and light. Start with "The target video". No subject, no room, no framing, no shot marker.
+opening: one or two English sentences before [Shot 1] establishing visual style and lighting, with palette when relevant. Use natural wording; no stock lead-in is required. Keep shot-specific action and composition in detailed_description.
 detailed_description:
-[Shot 1] The action, written out. Composition, where <Subject N> is in the frame, the action from its start through its finish, the camera, the light, and the sound. Several sentences. Not a label and not one clause.
-overall_soundscape: short diegetic bed (e.g. room tone, fabric rustle, soft breath). No music. No subject names.
+[Shot 1] Describe the current composition and subject positions, appearance as permitted by the request-specific subject-card rule, environment and lighting, action and state changes, camera movement, and current sound. Write enough concrete detail to make each shot clear; do not reduce it to a plot summary or a list of reference relationships.
+For generation tasks, 350–500 English words is a normal range for detailed_description. Dialogue-dense scenes prioritize the complete spoken timeline; do not pad or truncate dialogue to hit a word count.
+overall_soundscape: short diegetic ambience and physical sounds across the clip (e.g. room tone, fabric rustle, soft breath). No dialogue, music, or subject names.
 
-Start [Shot 1] with no timestamp. A later shot is [Shot N] At MM:SS.mmm."""
+Start [Shot 1] with no timestamp. Later shots use [Shot N] At MM:SS.mmm."""
+# PROMPT-REVISION[reply-contract-v1] END
 
+# PROMPT-REVISION[model-notes-v1] BEGIN
+# ROLLBACK (disabled; restore these assignments to re-enable the former model notes):
+# _GEMMA_NOTE = (
+#     "Write each <Subject N> once in a shot, then use she or he. "
+#     "Do not cite <Video N> or <Picture N> in the shot. "
+#     "Assign S IDs to vocalizing subjects by first vocal-event order, including those without voice references; "
+#     "do not use Subject, Audio, or RefMod row order. Reuse each ID across later vocalizations. "
+#     "For a paired voice reference, cite its matching Audio N on the subject's first vocalization. "
+#     "Never write <Subject N> <Audio N> or <Subject N> (<Audio N>). "
+#     "Spoken words go in <d>[English] words</d>, not in quotes. "
+#     "On the first appearance of a person, write <Subject N> then the action — no who-line looks. "
+#     "A place is the room. A clothing set is the outfit a person wears."
+# )
+# _QWEN_NOTE = (
+#     "Write the action in concrete physical detail. On the first appearance of a person, write <Subject N> then the action — no who-line looks. "
+#     "A place is the room. A clothing set is the outfit a person wears."
+# )
+# ACTIVE model notes follow.
 _GEMMA_NOTE = (
-    "Write each <Subject N> once in a shot, then use she or he. "
-    "Do not cite <Video N> or <Picture N> in the shot. "
+    "Use the current request's subject-card appearance rule. Current cards override conflicting draft descriptions; never swap traits between subjects. "
+    "In later shots, reuse the same label and repeat only details needed for composition or continuity; do not re-list the full definition. "
+    "Use <Picture N> for concrete frame/storyboard anchors and <Video N> for source-video structure when relevant. "
     "Assign S IDs to vocalizing subjects by first vocal-event order, including those without voice references; "
     "do not use Subject, Audio, or RefMod row order. Reuse each ID across later vocalizations. "
     "For a paired voice reference, cite its matching Audio N on the subject's first vocalization. "
     "Never write <Subject N> <Audio N> or <Subject N> (<Audio N>). "
     "Spoken words go in <d>[English] words</d>, not in quotes. "
-    "On the first appearance of a person, write <Subject N> then the action — no who-line looks. "
     "A place is the room. A clothing set is the outfit a person wears."
 )
 _QWEN_NOTE = (
-    "Write the action in concrete physical detail. On the first appearance of a person, write <Subject N> then the action — no who-line looks. "
+    "Write the action in concrete physical detail. Follow the current request's subject-card appearance rule; current cards override conflicting draft descriptions, and traits must not be swapped between subjects. "
+    "Use <Picture N> for concrete frame/storyboard anchors and <Video N> for source-video structure when relevant. "
     "A place is the room. A clothing set is the outfit a person wears."
 )
+# PROMPT-REVISION[model-notes-v1] END
 _PASS_DEVELOP = (
     "The typed draft is the spine, not the finished shot. "
     "Walk that spine across the whole clip: how it starts, what changes in the middle, and how it ends. "
@@ -136,11 +172,15 @@ def _style_shot_notes(data):
     shot = str(data.get("shot_size") or "medium shot").strip() or "medium shot"
     opening = _STYLE_OPENINGS[style]
     bias = _STYLE_BIAS.get(style, _STYLE_BIAS["cinematic"])
+    # PROMPT-REVISION[style-phrase-v1] BEGIN
+    # ROLLBACK (disabled): f"Opening must use this style phrase: The target video is {opening}."
+    style_note = f"Use this style description as guidance for the opening, phrased naturally: {opening}."
+    # PROMPT-REVISION[style-phrase-v1] END
     return [
         f"Visual style mode: {style}. Bias: {bias}.",
-        f"Opening must use this style phrase: The target video is {opening}.",
+        style_note,
         f"Shot 1 framing: {shot}. Start [Shot 1] with that framing (e.g. A {shot} …).",
-        "Do not invent a different style or shot size.",
+        "Do not contradict the selected style or shot size; honor explicit style cues in the draft when compatible.",
     ]
 
 
@@ -154,7 +194,24 @@ def _developing(data):
     return str(data.get("pass") or "develop").lower() != "close"
 
 
-def draft_system(model_name, instructions=None, develop=True):
+def _subject_appearance_rule(reinforced):
+    if reinforced:
+        return (
+            "Subject reinforce is ON. At a person's first clear appearance (and the first mention of a place or "
+            "clothing-set subject), write the bare <Subject N> label, then position and action. Do not repeat "
+            "that card's contents in prose because assembly inserts its current who line once. In later shots, "
+            "repeat only a distinguishing cue when needed for composition or continuity, not the full card."
+        )
+    return (
+        "Subject reinforce is OFF. At a person's first clear appearance, write <Subject N> and include only "
+        "the relevant distinguishing visible cues from that subject's current who line (for example, blonde "
+        "hair versus dark hair), plus position and action; assembly will not insert the who line into the shot. "
+        "For a place or clothing-set subject, include only visible details needed for the shot, not the whole card. "
+        "In later shots, repeat cues only when needed for composition or continuity."
+    )
+
+
+def draft_system(model_name, instructions=None, develop=True, reinforced=True):
     """Built-in guide for the connected model, unless an override replaces it.
 
     Python still adds the pass mode and the four-part reply shape, so Close
@@ -178,6 +235,7 @@ def draft_system(model_name, instructions=None, develop=True):
             "Still reply with only summary, opening, detailed_description, and overall_soundscape.\n"
             + extra
         )
+    body += "\n\n" + _subject_appearance_rule(bool(reinforced))
     return body
 
 
@@ -290,20 +348,25 @@ def _labeled_block(text, label):
     return rest.strip()
 
 
+# PROMPT-REVISION[opening-normalizer-v1] BEGIN
+# ROLLBACK (disabled; uncomment to restore the former normalizer):
+# def _target_opening(text):
+#     text = _line(text)
+#     if not text:
+#         return ""
+#     low = text.lower()
+#     if low.startswith("the target video"):
+#         return text
+#     if low.startswith("uses ") or low.startswith("is "):
+#         return "The target video " + text[0].lower() + text[1:]
+#     body = text[0].lower() + text[1:]
+#     if body.startswith("a "):
+#         return "The target video is in " + body
+#     return "The target video is in a " + body
 def _target_opening(text):
-    """The guide's opening starts with 'The target video'."""
-    text = _line(text)
-    if not text:
-        return ""
-    low = text.lower()
-    if low.startswith("the target video"):
-        return text
-    if low.startswith("uses ") or low.startswith("is "):
-        return "The target video " + text[0].lower() + text[1:]
-    body = text[0].lower() + text[1:]
-    if body.startswith("a "):
-        return "The target video is in " + body
-    return "The target video is in a " + body
+    """Normalize whitespace without imposing a stock opening sentence."""
+    return _line(text)
+# PROMPT-REVISION[opening-normalizer-v1] END
 
 
 def _stub(text):
@@ -451,6 +514,13 @@ def draft_request(data, length=124):
     if motion:
         parts.extend(["Motion to write into the shots:", *motion, ""])
     parts.extend([*_style_shot_notes(data), ""])
+    # PROMPT-REVISION[full-reference-request-rules-v1] BEGIN
+    # ROLLBACK (disabled; source-only, not sent to the LLM):
+    # "The opening is style and light only — follow the Visual style mode above."
+    # "On the first appearance of a person, <Subject N> plus one short phrase from the locked who line, then she or he."
+    # "Do not cite <Video N> or <Picture N> in the summary, the opening, or the shots."
+    # ACTIVE replacements are the corresponding strings in the list below.
+    # PROMPT-REVISION[full-reference-request-rules-v1] END
     parts.extend([
         "Locked subject lines:",
         "\n".join(definitions) if definitions else "(none)",
@@ -460,9 +530,11 @@ def draft_request(data, length=124):
         "",
         _cast_line(data.get("mods") or []),
         "The locked lines are the look. The summary names each <Subject N> and what happens. It does not copy hair, skin, build, or clothes.",
-        "The opening is style and light only — follow the Visual style mode above.",
-        "On the first appearance of a person, <Subject N> plus one short phrase from the locked who line, then she or he.",
-        "Do not cite <Video N> or <Picture N> in the summary, the opening, or the shots.",
+        "The opening is one or two English sentences before [Shot 1], establishing visual style and lighting, with palette when relevant. Phrase it naturally; follow the Visual style mode as guidance, not a required stock sentence. Keep shot-specific action and composition in the shots.",
+        _subject_appearance_rule(bool(data.get("subject_reinforced", True))),
+        "On a place, <Subject N> is the room. Describe visible furniture needed to establish its composition; do not mechanically paste the full who line. Do not sit on the place subject.",
+        "On a clothing set, <Subject N> is the outfit. The person wears that subject. The set has no face. Mention only pieces visible and relevant to the shot, not the full card list.",
+        "Keep reference labels distinct. Use <Picture N> when an image is a concrete frame or storyboard/composition anchor. Use <Video N> when the source video's edit, continuation, or temporal/camera structure is relevant. If a reference only supplies a subject's appearance, cite it in that subject's definition rather than as a shot-level source tag. The summary may use reference labels to explain their actual roles; keep source labels out of the style opening.",
         "A stacked RefMod is face, hair, and build only. It is not a motion to copy.",
         "Put spoken words from the draft inside <d>[English] exact words</d>.",
     ])
@@ -737,6 +809,7 @@ def answer(data):
         messages = [
             {"role": "system", "content": draft_system(
                 handle.get("model_path"), data.get("instructions"), develop,
+                bool(state.get("subject_reinforced", True)),
             )},
             {"role": "user", "content": content},
         ]

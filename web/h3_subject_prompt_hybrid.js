@@ -33,7 +33,9 @@ const OPENING_STARTERS = [
   "The target video is a live-action cinematic scene with slight camera movement.",
   "The target video is a static locked shot in available light, with no camera movement.",
   "The target video uses a realistic style with warm indoor lighting.",
-  "The target video is a cinematic music-video style with soft lighting.",
+  "The target video is in a cinematic music-video style with soft lighting.",
+  "The target video is photoreal 35mm cinema with one practical light and fine film grain.",
+  "The target video is live-action glamour with warm key light and shallow portrait focus.",
 ];
 const STYLES = [
   ["cinematic", "cinematic"],
@@ -178,6 +180,21 @@ const CSS = `
 .h3h-map { color:#888; font:11px/1.4 monospace; white-space:pre-wrap; }
 .h3h-preview { background:#1d1d1d; border:1px solid #444; border-radius:4px; margin:0;
   padding:8px; color:#bbb; font:12px/1.45 monospace; white-space:pre-wrap; word-break:break-word; }
+.h3h-lab-help { color:#aeb9bd; font:11px/1.5 sans-serif; }
+.h3h-lab-compose { display:flex; flex-direction:column; gap:7px; }
+.h3h-lab-compose textarea { min-height:150px; font:13px/1.5 sans-serif; }
+.h3h-lab-subjects { display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+.h3h-lab-subjects .h3h-mini { width:100%; }
+.h3h-lab-token { background:#26343a; border:1px solid #3b6575; border-radius:14px; color:#c5e7f2;
+  cursor:pointer; font:11px sans-serif; padding:4px 9px; }
+.h3h-lab-token:hover { border-color:#46b4e6; color:#fff; }
+.h3h-lab-advanced { border-top:1px solid #343a3d; padding-top:6px; }
+.h3h-lab-advanced > summary { color:#aeb9bd; cursor:pointer; font:600 11px sans-serif; }
+.h3h-lab-advanced-body { display:flex; flex-direction:column; gap:7px; padding:8px 0 2px; }
+.h3h-lab-field { display:flex; flex-direction:column; gap:3px; color:#aeb9bd; font:11px sans-serif; }
+.h3h-lab-field input { width:100%; background:#1d1d1d; border:1px solid #444; border-radius:4px;
+  color:#ddd; font:12px monospace; padding:5px 7px; }
+.h3h-lab-output { color:#d3dadd; font:600 11px sans-serif; }
 .h3h-num { font:bold 11px monospace; color:#888; width:18px; flex:0 0 auto; }
 .h3h-tag { color:#46b4e6; font:11px monospace; }
 .h3h-picker { position:fixed; z-index:10001; display:flex; flex-direction:column; width:min(920px, calc(100vw - 16px));
@@ -316,7 +333,7 @@ function whoFromName(name, description) {
 }
 
 function defaultUi() {
-  return { promptOpen: false };
+  return { promptOpen: false, draftOpen: true };
 }
 
 function defaultState() {
@@ -343,6 +360,7 @@ function defaultState() {
 function ensureUi(state) {
   if (!state.ui || typeof state.ui !== "object") state.ui = defaultUi();
   if (typeof state.ui.promptOpen !== "boolean") state.ui.promptOpen = false;
+  if (typeof state.ui.draftOpen !== "boolean") state.ui.draftOpen = true;
   return state.ui;
 }
 
@@ -435,7 +453,9 @@ function migrateState(data) {
   ensureUi(out);
   out.mods = Array.isArray(out.mods) ? out.mods.map(normalizeMod) : [];
   // Empty used to show the "room tone" placeholder while assemble emitted N/A.
-  if (!String(out.soundscape || "").trim()) out.soundscape = "room tone";
+  if (!String(out.soundscape || "").trim() && !Object.prototype.hasOwnProperty.call(data || {}, "lab_prompt")) {
+    out.soundscape = "room tone";
+  }
   return out;
 }
 
@@ -527,11 +547,64 @@ function pieceText(desc) {
     .trim();
 }
 
+function draftSubjectSignature(state) {
+  const text = (value, fallback = "") => String(value || fallback).trim();
+  const strength = (value) => {
+    const parsed = Number(value == null ? 1 : value);
+    return Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : 1;
+  };
+  const number = (value) => {
+    const parsed = Number(value || 0);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  return JSON.stringify({
+    version: 1,
+    mode: "mix",
+    subject_reinforced: state.subject_reinforced == null ? true : !!state.subject_reinforced,
+    rows: (Array.isArray(state.mods) ? state.mods : []).map((raw) => {
+      const row = raw && typeof raw === "object" ? raw : {};
+      const voiceRefmod = text(row.voice_refmod);
+      const voiceAudioFile = text(row.voice_audio_file);
+      let voiceMode = text(row.voice_mode).toLowerCase();
+      if (!["none", "refmod", "audio"].includes(voiceMode)) {
+        voiceMode = voiceAudioFile && !voiceRefmod ? "audio" : voiceRefmod ? "refmod" : "none";
+      }
+      return {
+        enabled: row.enabled !== false,
+        source: sourceOf(row),
+        refmod: text(row.refmod),
+        voice_refmod: voiceRefmod,
+        voice_mode: voiceMode,
+        voice_audio_file: voiceAudioFile,
+        voice_audio_start: number(row.voice_audio_start),
+        voice_audio_end: number(row.voice_audio_end),
+        image: text(row.image),
+        concept: conceptOf(row),
+        strength: strength(row.strength),
+        who: text(row.who),
+        keep: text(row.keep),
+        marker: text(row.marker, "fully_preserved"),
+        shots: text(row.shots, "1"),
+        stack: text(row.stack),
+        format: text(row.format),
+        description: text(row.description),
+        desc: text(row.desc),
+        name: text(row.name),
+        wears: text(row.wears),
+        setId: text(row.setId),
+        has_looks: !!row.has_looks,
+        has_preview: !!row.has_preview,
+      };
+    }),
+  });
+}
+
 function setup(node, opts = null) {
+  const experimental = !!opts?.experimental;
   const host = opts && opts.container ? opts : null;
   const externalTextApi = host?.externalTextApi;
   let unsubscribeExternalText = null;
-  const flag = host ? "_h3hHotMounted" : "_h3hMounted";
+  const flag = host ? (experimental ? "_h3hLabHotMounted" : "_h3hHotMounted") : "_h3hMounted";
   if (node[flag] || (!host && typeof node.addDOMWidget !== "function")) return;
   const stateWidget = host?.stateApi || node.widgets?.find((w) => w.name === "state");
   if (!stateWidget) return;
@@ -550,10 +623,24 @@ function setup(node, opts = null) {
   } catch (e) { /* fresh */ }
   state.auto_draft = !!state.auto_draft;
 
+  let draftStaleHint = null;
+  let draftCandidateSignature = "";
+  function paintDraftStale() {
+    if (!draftStaleHint) return;
+    const baseline = draftCandidateSignature || state.draft_subject_signature;
+    const stale = typeof baseline === "string" && baseline !== ""
+      && baseline !== draftSubjectSignature(state);
+    draftStaleHint.style.display = stale ? "" : "none";
+    draftStaleHint.textContent = state.auto_draft
+      ? "Subject cards changed since this draft. Auto-draft will refresh it on queue."
+      : "Subjects changed since this draft. Queue uses the existing prompt; Draft to refresh it.";
+  }
+
   const write = () => {
     ensureUi(state);
     node.properties = node.properties || {};
     node.properties.h3h_prompt_open = !!state.ui.promptOpen;
+    paintDraftStale();
     const raw = JSON.stringify(state);
     stateWidget.value = raw;
     if (stateWidget.inputEl) stateWidget.inputEl.value = raw;
@@ -616,14 +703,16 @@ function setup(node, opts = null) {
   middleClickPan(root);
 
   const bar = el("div", "h3h-bar");
-  const title = el("span", "h3h-title", "EM H3 Reference Panel — Mix");
+  const title = el("span", "h3h-title", experimental ? "EM H3 Prompt Lab · Experimental" : "EM H3 Reference Panel — Mix");
   const addRef = el("button", "h3h-btn", "Add RefMod");
   const newRef = el("button", "h3h-btn", "New…");
   newRef.title = "Create a visual or voice RefMod here (same encode path as H3 Create RefMod)";
   const addImg = el("button", "h3h-btn", "Add image");
   const addCloth = el("button", "h3h-btn", "Add clothing");
   addCloth.title = "Pick an outfit from the pack wardrobe catalogue (ships with this node).";
-  const hint = el("span", "h3h-hint", "RefMods → Video · Stills → Picture · New… creates in place");
+  const hint = el("span", "h3h-hint", experimental
+    ? "Experimental · independent references and scene prompt"
+    : "RefMods → Video · Stills → Picture · New… creates in place");
   function setHint(text, alert) {
     const full = String(text || "").replace(/\s+/g, " ").trim();
     const short = full.length > 160 ? full.slice(0, 159).replace(/\s+\S*$/, "") + "…" : full;
@@ -638,15 +727,37 @@ function setup(node, opts = null) {
 
   const refsBand = el("div", "h3h-band");
   refsBand.dataset.stage = "references";
-  refsBand.appendChild(el("div", "h3h-band-label", "01 · References"));
+  refsBand.appendChild(el("div", "h3h-band-label", experimental ? "01 · Reference order" : "01 · References"));
   const list = el("div", "h3h-list");
   refsBand.appendChild(list);
+  if (experimental) {
+    refsBand.appendChild(el("div", "h3h-lab-help", "Included rows are numbered in order. Re-enable a row to add it last, or drag rows to reorder."));
+  }
   const mapLine = el("div", "h3h-map", "");
 
   const draftBand = el("div", "h3h-band");
+  if (experimental) draftBand.style.display = "none";
   draftBand.dataset.stage = "draft";
-  draftBand.appendChild(el("div", "h3h-band-label", "02 · Build scene"));
+  const draftHead = el("button", "h3h-band-head", "");
+  stop(draftHead);
+  const draftMeta = el("span", "h3h-band-meta", "style · idea · motion");
+  const draftBody = el("div", "h3h-band-body");
   const draftWrap = el("div", "h3h-sec");
+  draftBody.appendChild(draftWrap);
+  draftBand.append(draftHead, draftBody);
+  function paintDraftHead() {
+    const open = !!ensureUi(state).draftOpen;
+    draftHead.textContent = "";
+    draftHead.append(document.createTextNode((open ? "▾ " : "▸ ") + "02 · Build scene"), draftMeta);
+    draftHead.setAttribute("aria-expanded", String(open));
+    draftBody.style.display = open ? "" : "none";
+  }
+  draftHead.addEventListener("click", () => {
+    ensureUi(state).draftOpen = !state.ui.draftOpen;
+    paintDraftHead();
+    write();
+  });
+  paintDraftHead();
   const styleShotLine = el("div", "h3h-line");
   const styleSel = document.createElement("select");
   styleSel.title = "Draft input: opening style phrase + look bias";
@@ -667,8 +778,8 @@ function setup(node, opts = null) {
   stop(styleSel);
   stop(shotSel);
   styleShotLine.append(
-    el("span", "h3h-lbl", "style"), styleSel,
-    el("span", "h3h-lbl", "shot"), shotSel,
+    el("span", "h3h-lbl", experimental ? "look" : "style"), styleSel,
+    el("span", "h3h-lbl", experimental ? "first shot" : "shot"), shotSel,
   );
   const ideaBar = el("div", "h3h-line");
   const ideaActs = el("div", "h3h-line");
@@ -701,7 +812,7 @@ function setup(node, opts = null) {
     });
     ideaActs.appendChild(button);
   }
-  ideaActs.append(autoDraftLabel, draftBtn, draftLive);
+  ideaActs.append(draftBtn, autoDraftLabel, draftLive);
   ideaBar.append(el("span", "h3h-mini", "idea"), ideaActs);
   const ideaBox = document.createElement("textarea");
   ideaBox.rows = 3;
@@ -744,7 +855,11 @@ function setup(node, opts = null) {
   const discardBtn = el("button", "h3h-btn discard", "Discard");
   stop(acceptBtn); stop(discardBtn);
   draftActs.append(acceptBtn, discardBtn);
-  draftWrap.append(draftView, draftActs);
+  draftStaleHint = el("div", "h3h-live", "");
+  draftStaleHint.style.whiteSpace = "normal";
+  draftStaleHint.style.marginTop = "4px";
+  draftWrap.append(draftView, draftActs, draftStaleHint);
+  paintDraftStale();
   function showDraft(text) {
     draftView.textContent = text;
     draftView.style.display = "";
@@ -772,14 +887,23 @@ function setup(node, opts = null) {
     });
   }
 
+  function updateLabOpening() {
+    const phrase = STYLE_OPENINGS[state.style_mode] || STYLE_OPENINGS.cinematic;
+    state.opening = `The target video is ${phrase}. Shot 1 uses ${state.shot_size} framing.`;
+  }
+  if (experimental && !String(state.opening || "").trim()) updateLabOpening();
   styleSel.addEventListener("change", () => {
     state.style_mode = styleSel.value;
-    const phrase = STYLE_OPENINGS[state.style_mode] || STYLE_OPENINGS.cinematic;
-    putBox("opening", "The target video is " + phrase + ".");
+    if (experimental) updateLabOpening();
+    else {
+      const phrase = STYLE_OPENINGS[state.style_mode] || STYLE_OPENINGS.cinematic;
+      putBox("opening", "The target video is " + phrase + ".");
+    }
     commit();
   });
   shotSel.addEventListener("change", () => {
     state.shot_size = shotSel.value;
+    if (experimental) updateLabOpening();
     commit();
   });
 
@@ -803,15 +927,18 @@ function setup(node, opts = null) {
 
   const openingWrap = el("div", "h3h-sec");
   const openingHead = el("div", "h3h-line");
-  openingHead.appendChild(el("span", "h3h-lbl", "opening"));
+  openingHead.appendChild(el("span", "h3h-lbl", "opening, before [Shot 1]"));
   const openPick = document.createElement("select");
   openPick.appendChild(el("option", null, "openings")).value = "";
   for (const line of OPENING_STARTERS) {
-    const option = el("option", null, line.slice(0, 48) + "…");
+    const option = el("option", null, line);
     option.value = line;
     openPick.appendChild(option);
   }
+  openPick.title = "Choose an opening starter";
   stop(openPick);
+  const openingBox = area("opening", 2, "one or two sentences of style and light");
+  openingBox.addEventListener("input", () => { openPick.value = ""; });
   openPick.addEventListener("change", () => {
     if (!openPick.value) return;
     putBox("opening", openPick.value);
@@ -819,7 +946,7 @@ function setup(node, opts = null) {
     commit();
   });
   openingHead.appendChild(openPick);
-  openingWrap.append(openingHead, area("opening", 2, "style and light"));
+  openingWrap.append(openingHead, openingBox);
 
   const detailedWrap = el("div", "h3h-sec");
   const detailedHead = el("div", "h3h-line");
@@ -874,13 +1001,65 @@ function setup(node, opts = null) {
   const musicWrap = el("div", "h3h-sec");
   musicWrap.append(el("div", "h3h-lbl", "non_diegetic_music:"), area("music", 2, "N/A"));
 
+  let labPromptBox = null;
+  let labSubjectTokens = null;
+  let labSoundInput = null;
+  let labMusicInput = null;
+  const labComposer = el("div", "h3h-lab-compose");
+  const labOutputLabel = el("div", "h3h-lab-output", "Generated prompt · updates as you edit");
+  if (experimental) {
+    labComposer.append(styleShotLine);
+    labComposer.append(el("div", "h3h-lbl", "Describe the scene"));
+    labComposer.append(el("div", "h3h-lab-help",
+      "Write naturally: what happens, who acts, and how the camera moves. Reference rows define each subject’s appearance, so don’t repeat their card descriptions."));
+    labSubjectTokens = el("div", "h3h-lab-subjects");
+    labComposer.append(labSubjectTokens);
+    labPromptBox = area("lab_prompt", 6, "");
+    labPromptBox.setAttribute("aria-label", "Describe the scene");
+    labComposer.append(labPromptBox);
+
+    const optional = document.createElement("details");
+    optional.className = "h3h-lab-advanced";
+    optional.appendChild(el("summary", null, "Optional controls · task, sound & music"));
+    const optionalBody = el("div", "h3h-lab-advanced-body");
+    const taskField = el("label", "h3h-lab-field");
+    taskField.append(el("span", null, "Prompt task"), taskSel);
+    optionalBody.appendChild(taskField);
+    function labTextInput(key, label, placeholder) {
+      const field = el("label", "h3h-lab-field");
+      field.appendChild(el("span", null, label));
+      const input = document.createElement("input");
+      input.type = "text";
+      input.value = String(state[key] || "");
+      input.placeholder = placeholder;
+      stop(input);
+      input.addEventListener("input", () => {
+        state[key] = input.value;
+        write();
+        schedule();
+      });
+      field.appendChild(input);
+      optionalBody.appendChild(field);
+      return input;
+    }
+    labSoundInput = labTextInput("soundscape", "Sound", "Room tone, footsteps, fabric…");
+    labMusicInput = labTextInput("music", "Non-diegetic music", "Leave blank for none");
+    optional.appendChild(optionalBody);
+    labComposer.appendChild(optional);
+  }
+
   const previewBar = el("div", "h3h-line");
   const previewBtn = el("button", "h3h-btn", "Preview");
-  const copyBtn = el("button", "h3h-btn", "Copy");
-  stop(previewBtn); stop(copyBtn);
+  const copyBtn = el("button", "h3h-btn", experimental ? "Copy prompt" : "Copy");
+  const clearAllBtn = el("button", "h3h-btn", experimental ? "Clear text" : "Clear all");
+  clearAllBtn.title = experimental
+    ? "Clear the scene, sound, and music text. References and look settings stay."
+    : "Clear the five prompt fields. Connected external inputs remain active.";
+  stop(previewBtn); stop(copyBtn); stop(clearAllBtn);
   const previewBox = el("pre", "h3h-preview", "");
-  previewBox.style.display = "none";
-  previewBar.append(previewBtn, copyBtn);
+  previewBox.style.display = experimental ? "" : "none";
+  if (experimental) previewBtn.style.display = "none";
+  previewBar.append(previewBtn, copyBtn, clearAllBtn);
   previewBtn.addEventListener("click", () => {
     const open = previewBox.style.display === "none";
     previewBox.style.display = open ? "" : "none";
@@ -889,16 +1068,42 @@ function setup(node, opts = null) {
   copyBtn.addEventListener("click", () => {
     navigator.clipboard?.writeText(preview.prompt || "");
     copyBtn.textContent = "Copied";
-    setTimeout(() => { copyBtn.textContent = "Copy"; }, 900);
+    setTimeout(() => { copyBtn.textContent = experimental ? "Copy prompt" : "Copy"; }, 900);
+  });
+  clearAllBtn.addEventListener("click", () => {
+    if (experimental) {
+      state.lab_prompt = "";
+      state.soundscape = "";
+      state.music = "";
+      if (labPromptBox) labPromptBox.value = "";
+      if (labSoundInput) labSoundInput.value = "";
+      if (labMusicInput) labMusicInput.value = "";
+    } else {
+      for (const key of ["summary", "opening", "detailed", "soundscape", "music"]) {
+        state[key] = "";
+        const box = root.querySelector(`textarea[data-key="${key}"]`);
+        if (box) box.value = "";
+      }
+      openPick.value = "";
+    }
+    commit();
   });
 
   const promptBand = el("div", "h3h-band");
   promptBand.dataset.stage = "prompt";
   const promptHead = el("button", "h3h-band-head", "");
   stop(promptHead);
-  const promptMeta = el("span", "h3h-band-meta", "summary · opening · shots · sound");
+  const promptMeta = el("span", "h3h-band-meta", experimental ? "one scene field · live prompt preview" : "summary · opening · shots · sound");
   const promptBody = el("div", "h3h-band-body");
-  promptBody.append(summaryWrap, openingWrap, detailedWrap, soundWrap, musicWrap, previewBar, previewBox);
+  if (experimental) {
+    promptBody.append(labComposer, previewBar, labOutputLabel, previewBox);
+    promptHead.classList.remove("h3h-band-head");
+    promptHead.classList.add("h3h-band-label");
+    promptHead.textContent = "02 · Write the scene";
+    promptHead.style.cursor = "default";
+  } else {
+    promptBody.append(summaryWrap, openingWrap, detailedWrap, soundWrap, musicWrap, previewBar, previewBox);
+  }
 
   function paintPromptHead() {
     ensureUi(state);
@@ -908,6 +1113,7 @@ function setup(node, opts = null) {
     promptBody.style.display = open ? "" : "none";
   }
   promptHead.addEventListener("click", () => {
+    if (experimental) return;
     ensureUi(state).promptOpen = !state.ui.promptOpen;
     paintPromptHead();
     write();
@@ -921,7 +1127,12 @@ function setup(node, opts = null) {
       }
     } catch (e) { /* ignore */ }
   }
-  paintPromptHead();
+  if (experimental) {
+    promptBody.style.display = "";
+    if (state.ui.promptOpen === false) state.ui.promptOpen = true;
+  } else {
+    paintPromptHead();
+  }
   promptBand.append(promptHead, promptBody);
   root.append(bar, refsBand, mapLine, draftBand, promptBand);
 
@@ -932,6 +1143,12 @@ function setup(node, opts = null) {
   }
 
   function updateMap() {
+    if (experimental && Array.isArray(preview.map) && preview.map.length) {
+      mapLine.textContent = preview.map.map((row) => row.subject
+        ? `${row.label} / Subject ${row.subject} → ${row.name}`
+        : `${row.label} → ${row.name}`).join("\n");
+      return;
+    }
     const bits = [];
     let subject = 0, picture = 0, video = 0, audio = 0;
     for (const row of state.mods) {
@@ -966,6 +1183,45 @@ function setup(node, opts = null) {
     mapLine.textContent = bits.join("\n") || "No refs are switched on.";
   }
 
+  function paintLabSubjectTokens() {
+    if (!labSubjectTokens) return;
+    labSubjectTokens.replaceChildren();
+    const subjects = new Map();
+    for (const row of preview.map || []) {
+      const number = Number(row.subject);
+      if (!Number.isInteger(number) || number < 1 || subjects.has(number)) continue;
+      subjects.set(number, String(row.name || `Subject ${number}`));
+    }
+    labSubjectTokens.appendChild(el(
+      "span",
+      "h3h-mini",
+      subjects.size ? "Insert a subject tag:" : "Include a person, place, or outfit above to get subject tags.",
+    ));
+    for (const [number, name] of subjects) {
+      const shortName = name.length > 30 ? name.slice(0, 29).trimEnd() + "…" : name;
+      const button = el("button", "h3h-lab-token", `Subject ${number} · ${shortName}`);
+      button.type = "button";
+      button.title = `Insert <Subject ${number}>`;
+      stop(button);
+      button.addEventListener("click", () => {
+        if (!labPromptBox) return;
+        const value = labPromptBox.value;
+        const start = Number.isInteger(labPromptBox.selectionStart) ? labPromptBox.selectionStart : value.length;
+        const end = Number.isInteger(labPromptBox.selectionEnd) ? labPromptBox.selectionEnd : start;
+        const before = value.slice(0, start);
+        const after = value.slice(end);
+        const tag = `<Subject ${number}>`;
+        const insert = (before && !/\s$/.test(before) ? " " : "") + tag + (after && !/^\s/.test(after) ? " " : "");
+        labPromptBox.value = before + insert + after;
+        labPromptBox.focus();
+        labPromptBox.dispatchEvent(new Event("input", { bubbles: true }));
+        const cursor = before.length + insert.length;
+        labPromptBox.setSelectionRange(cursor, cursor);
+      });
+      labSubjectTokens.appendChild(button);
+    }
+  }
+
   async function assemble() {
     updateMap();
     try {
@@ -976,11 +1232,14 @@ function setup(node, opts = null) {
       });
       const body = await response.json();
       preview = body || {};
+      updateMap();
       if (body.error) setHint(body.error, true);
-      else setHint("RefMods → Video · Stills → Picture", false);
+      else setHint(experimental ? "Lab prompt preview ready · rows determine Subject numbering" : "RefMods → Video · Stills → Picture", false);
       previewBox.textContent = body.prompt || "";
+      paintLabSubjectTokens();
     } catch (e) {
       setHint(e.message || "Assemble failed.", true);
+      paintLabSubjectTokens();
     }
   }
 
@@ -2146,7 +2405,15 @@ function setup(node, opts = null) {
     check.checked = row.enabled !== false;
     stop(check);
     check.addEventListener("change", () => {
+      const wasEnabled = row.enabled !== false;
       row.enabled = check.checked;
+      if (experimental && check.checked && !wasEnabled) {
+        const oldIndex = state.mods.indexOf(row);
+        if (oldIndex !== -1) {
+          state.mods.splice(oldIndex, 1);
+          state.mods.push(row);
+        }
+      }
       renderList();
       commit();
     });
@@ -2792,6 +3059,8 @@ function setup(node, opts = null) {
 
   function closeDraft() {
     draftResult = null;
+    draftCandidateSignature = "";
+    paintDraftStale();
     draftView.style.display = "none";
     draftActs.style.display = "none";
     draftView.classList.remove("draft-ready");
@@ -2800,6 +3069,7 @@ function setup(node, opts = null) {
   discardBtn.addEventListener("click", closeDraft);
   acceptBtn.addEventListener("click", () => {
     if (!draftResult?.detailed) return;
+    state.draft_subject_signature = draftCandidateSignature || draftSubjectSignature(state);
     putBox("summary", draftResult.summary || "");
     putBox("opening", draftResult.opening || "");
     putBox("detailed", draftResult.detailed || "");
@@ -2826,6 +3096,8 @@ function setup(node, opts = null) {
     startVisionClock("draft");
     setHint("Drafting…", true);
     closeDraft();
+    draftCandidateSignature = draftSubjectSignature(state);
+    paintDraftStale();
     try {
       const body = await askVision({
         job: "draft",
@@ -2833,6 +3105,7 @@ function setup(node, opts = null) {
         length: Number(node._h3hsFrames) || Number(node.widgets?.find((w) => w.name === "length")?.value) || 124,
       });
       draftResult = body;
+      paintDraftStale();
       showDraft([
         "summary:", body.summary || "", "",
         "opening:", body.opening || "", "",
@@ -2841,6 +3114,8 @@ function setup(node, opts = null) {
       ].join("\n"));
       setHint("Draft ready. Accept or discard.", false);
     } catch (e) {
+      draftCandidateSignature = "";
+      paintDraftStale();
       setHint(e.message || "Draft failed.", true);
     } finally {
       finishVision();
@@ -3745,7 +4020,7 @@ function setup(node, opts = null) {
   node.onConfigure = function () {
     if (!host) node._h3hConfigured = true;
     previousConfigure?.apply(this, arguments);
-    if (host && node._h3hsMode && node._h3hsMode !== "mix") return;
+    if (host && node._h3hsMode && node._h3hsMode !== (experimental ? "lab" : "mix")) return;
     try {
       const parsed = JSON.parse(stateWidget.value || "{}");
       if (parsed && typeof parsed === "object") state = migrateState(parsed);
@@ -3767,7 +4042,8 @@ function setup(node, opts = null) {
     ideaActs.querySelectorAll("[data-pass]").forEach((button) => {
       button.classList.toggle("on", button.dataset.pass === state.pass);
     });
-    paintPromptHead();
+    if (experimental) promptBody.style.display = "";
+    else paintPromptHead();
     write();
     renderList();
     assemble();

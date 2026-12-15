@@ -172,6 +172,200 @@ def test_draft_reply_returns_summary_opening_and_shots():
     assert soundscape == "room tone, soft breath"
 
 
+def test_reference_opening_and_shot_rules_follow_official_guide():
+    from h3_subject_prompt.vision import draft_system as full_ref_system
+    from h3_ref2va.vision import draft_request as ref2va_request
+    from h3_ref2va.vision import draft_system as ref2va_system
+
+    opening = "The target video uses a realistic multi-camera sitcom style with warm indoor lighting."
+    reply = (
+        "summary: The scene shows a person entering.\n"
+        f"opening: {opening}\n"
+        "detailed_description:\n[Shot 1] The person enters.\n"
+        "overall_soundscape: Quiet room tone."
+    )
+    assert parse_expansion(reply)[1] == opening
+
+    for model_name in ("Qwen3-VL", "Gemma4"):
+        for build_guide in (full_ref_system, ref2va_system):
+            guide = build_guide(model_name)
+            assert "one or two English sentences before [Shot 1]" in guide
+            assert "request-specific subject-card appearance rule" in guide
+            assert "no stock lead-in is required" in guide or "not a required stock sentence" in guide
+            assert "Do not cite <Picture N>" not in guide
+            assert "Do not restate who they are" not in guide
+
+    full_ref_request, _ = draft_request({"idea": "A person enters.", "mods": [_mod()]})
+    assert "At a person's first clear appearance" in full_ref_request
+    assert "Use <Video N> when the source video's edit" in full_ref_request
+    assert "Do not cite <Video N> or <Picture N>" not in full_ref_request
+
+    ref2va_header, _ = ref2va_request({
+        "idea": "A person enters.",
+        "subjects": [{"kind": "picture", "image": "placeholder.png", "who": "a person"}],
+    })
+    assert "At a person's first clear appearance" in ref2va_header
+    assert "Use <Picture N> in a shot when the image is a concrete frame" in ref2va_header
+    assert "Do not cite <Picture N> in the summary" not in ref2va_header
+
+
+def test_subject_reinforce_changes_first_appearance_guidance():
+    from h3_subject_prompt.vision import draft_request as full_ref_request
+    from h3_ref2va.vision import draft_request as ref2va_request
+    from h3_ref2va.vision import draft_system as ref2va_system
+
+    for build_system in (draft_system, ref2va_system):
+        on = build_system("qwen", reinforced=True)
+        off = build_system("qwen", reinforced=False)
+        assert "Subject reinforce is ON" in on
+        assert "Do not repeat that card's contents in prose" in on
+        assert "Subject reinforce is OFF" in off
+        assert "blonde hair versus dark hair" in off
+        assert "current who line" in off
+        assert "Current subject cards are authoritative" in on
+        assert "Never swap traits between subjects" in on
+
+    full_on, _ = full_ref_request({"idea": "A person enters.", "mods": [_mod()]})
+    full_off, _ = full_ref_request({
+        "idea": "Two people meet.",
+        "mods": [_mod(who="a blonde woman"), _mod(who="a woman with dark black hair")],
+        "subject_reinforced": False,
+    })
+    assert "Subject reinforce is ON" in full_on
+    assert "Subject reinforce is OFF" in full_off
+    assert "blonde hair versus dark hair" in full_off
+
+    ref_on, _ = ref2va_request({
+        "idea": "A person enters.",
+        "subjects": [{"kind": "picture", "image": "person.png", "who": "a person"}],
+    })
+    ref_off, _ = ref2va_request({
+        "idea": "Two people meet.",
+        "subjects": [
+            {"kind": "picture", "image": "one.png", "who": "a blonde woman"},
+            {"kind": "picture", "image": "two.png", "who": "a woman with dark black hair"},
+        ],
+        "subject_reinforced": False,
+    })
+    assert "Subject reinforce is ON" in ref_on
+    assert "Subject reinforce is OFF" in ref_off
+    assert "current who line" in ref_off
+
+
+def test_accepted_draft_subject_signature_detects_card_changes():
+    import json
+    from h3_subject_prompt.hot_swap_node import (
+        draft_subject_signature,
+        draft_subject_signature_matches,
+    )
+
+    cards = {
+        "subject_reinforced": True,
+        "subjects": [
+            {"enabled": True, "kind": "picture", "role": "person", "name": "A",
+             "who": "a blonde woman", "keep": "face and hair", "image": "a.png"},
+            {"enabled": True, "kind": "picture", "role": "person", "name": "B",
+             "who": "a woman with dark black hair", "keep": "face and hair", "image": "b.png"},
+        ],
+    }
+    accepted = dict(cards)
+    accepted["draft_subject_signature"] = json.dumps(draft_subject_signature("stills", cards))
+    assert draft_subject_signature_matches("stills", accepted)
+    assert draft_subject_signature_matches("stills", cards)  # legacy unsigned draft
+
+    changed = dict(accepted)
+    changed["subjects"] = [dict(row) for row in cards["subjects"]]
+    changed["subjects"][0]["who"] = "a woman with dark black hair"
+    assert not draft_subject_signature_matches("stills", changed)
+
+    changed_reinforcement = dict(accepted, subject_reinforced=False)
+    assert not draft_subject_signature_matches("stills", changed_reinforcement)
+
+
+def test_stale_accepted_draft_remains_queueable():
+    import json
+    import sys
+    import types
+    from unittest.mock import patch
+
+    from h3_subject_prompt.hot_swap_node import H3SubjectHotSwap, draft_subject_signature
+
+    accepted = {
+        "mods": [{"enabled": True, "source": "image", "image": "hero.png",
+                  "concept": "identity", "who": "the original subject",
+                  "keep": "face", "strength": 1.0}],
+        "summary": "the existing drafted scene",
+    }
+    state = dict(accepted)
+    state["mods"] = [dict(accepted["mods"][0], who="the changed subject")]
+    state["draft_subject_signature"] = json.dumps(draft_subject_signature("mix", accepted))
+    observed = {}
+
+    class StubWriter:
+        def build(self, *args, **kwargs):
+            observed["state"] = json.loads(args[-1])
+            return "positive", "latent", "existing prompt", "stub report"
+
+    modules = {}
+    for package_name in (
+        "test_pack", "test_pack.h3_subject_prompt", "test_pack.h3_i2v", "test_pack.h3_ref2va",
+    ):
+        package = types.ModuleType(package_name)
+        package.__path__ = []
+        modules[package_name] = package
+    for module_name, class_name in (
+        ("test_pack.h3_i2v.node", "H3ImageToVideo"),
+        ("test_pack.h3_ref2va.ref_node", "H3SubjectPromptRef"),
+        ("test_pack.h3_subject_prompt.hybrid_node", "H3SubjectPromptHybrid"),
+        ("test_pack.h3_subject_prompt.ref_node", "H3SubjectPromptRefMod"),
+    ):
+        module = types.ModuleType(module_name)
+        setattr(module, class_name, StubWriter)
+        modules[module_name] = module
+
+    with patch.dict(sys.modules, modules), patch.dict(
+        H3SubjectHotSwap.build.__globals__, {"__package__": "test_pack.h3_subject_prompt"}
+    ):
+        result = H3SubjectHotSwap().build(
+            clip=None,
+            aspect_ratio="16:9",
+            megapixels=1.0,
+            seconds=1.0,
+            ref_image_size="match",
+            state=json.dumps({"mode": "mix", "mix": state}),
+        )
+
+    assert observed["state"]["mods"][0]["who"] == "the changed subject"
+    assert observed["state"]["summary"] == "the existing drafted scene"
+    assert result[2] == "existing prompt"
+
+
+def test_subject_signatures_cover_refmods_and_mix_rows():
+    from h3_subject_prompt.hot_swap_node import (
+        draft_subject_signature,
+        draft_subject_signature_matches,
+    )
+
+    refmods = {
+        "mods": [{"enabled": True, "refmod": "blonde", "concept": "identity",
+                  "who": "a blonde woman", "keep": "face and hair", "strength": 1.0}],
+    }
+    refmods["draft_subject_signature"] = draft_subject_signature("refmods", refmods)
+    assert draft_subject_signature_matches("refmods", refmods)
+    refmods["mods"][0]["refmod"] = "dark-haired"
+    assert not draft_subject_signature_matches("refmods", refmods)
+
+    mix = {
+        "mods": [{"enabled": True, "source": "image", "image": "blonde.png",
+                  "concept": "identity", "who": "a blonde woman", "keep": "face and hair",
+                  "strength": 1.0}],
+    }
+    mix["draft_subject_signature"] = draft_subject_signature("mix", mix)
+    assert draft_subject_signature_matches("mix", mix)
+    mix["mods"][0]["enabled"] = False
+    assert not draft_subject_signature_matches("mix", mix)
+
+
 def test_create_from_panel_requires_paths():
     from h3_subject_prompt.create_refmod import create_from_panel
     try:
@@ -788,6 +982,28 @@ def test_hot_swap_external_text_overrides_and_idea_selection():
     )
     assert i2v_state["summary"] == "saved summary"
     assert i2v_state["detailed"] == "saved detail"
+
+
+def test_legacy_prompt_lab_state_migrates_to_mix():
+    import json
+    from h3_subject_prompt.hot_swap_node import MODES, default_envelope, parse_envelope
+
+    raw = json.dumps({
+        "mode": "lab",
+        "lab": {
+            "mods": [{"refmod": "saved-ref", "enabled": True}],
+            "lab_prompt": "[Shot 1] Subject enters the room and turns toward the window.",
+            "auto_draft": True,
+        },
+    })
+    env = parse_envelope(raw)
+    assert "lab" not in MODES
+    assert "lab" not in default_envelope()
+    assert env["mode"] == "mix"
+    assert env["mix"]["mods"][0]["refmod"] == "saved-ref"
+    assert env["mix"]["detailed"].startswith("[Shot 1]")
+    assert env["mix"]["auto_draft"] is False
+    assert "lab_prompt" not in env["mix"]
 
 
 def test_only_two_nodes_are_registered_for_users():

@@ -83,6 +83,7 @@ const EMPTY = {
     motion: { weight: false, contact: false, follow: false, settle: false },
     subject_reinforced: true,
   },
+
   i2v: {
     idea: "", prompt: "", style_mode: "cinematic", shot_size: "medium shot",
     subject: "subject", pass: "stay", first_file: "", last_file: "",
@@ -241,11 +242,19 @@ function parseEnvelope(raw) {
     return env;
   }
   const env = defaultEnvelope();
+  const legacyLab = String(data.mode || "").trim().toLowerCase() === "lab";
   if (MODES.some((m) => m.id === data.mode)) env.mode = data.mode;
   for (const key of ["stills", "refmods", "mix", "i2v"]) {
     if (data[key] && typeof data[key] === "object") {
       env[key] = Object.assign(clone(EMPTY[key]), data[key]);
     }
+  }
+  if (legacyLab && data.lab && typeof data.lab === "object") {
+    env.mode = "mix";
+    env.mix = Object.assign(env.mix, data.lab);
+    env.mix.auto_draft = false;
+    if (!String(env.mix.detailed || "").trim()) env.mix.detailed = String(env.mix.lab_prompt || "");
+    delete env.mix.lab_prompt;
   }
   return env;
 }
@@ -284,10 +293,18 @@ function setup(node) {
     const name = externalInputNames[field];
     return !!name && node.inputs?.find((input) => input && input.name === name && input.link != null);
   };
-  const legacyDetailedInput = node.inputs?.find(
-    (input) => input && input.name === "external_prompt_overwrite",
-  );
-  if (legacyDetailedInput) legacyDetailedInput.label = "ext_detailed_description";
+  const externalInputLabels = {
+    external_prompt_overwrite: "ext_detailed_description",
+    ext_idea: "ext_idea",
+    ext_summary: "ext_summary",
+  };
+  for (const input of node.inputs || []) {
+    const label = externalInputLabels[input?.name];
+    if (!label) continue;
+    input.label = label;
+    input.localized_name = label;
+  }
+  node.setDirtyCanvas?.(true, true);
   const notifyExternalText = () => {
     for (const listener of externalTextListeners) listener();
   };
